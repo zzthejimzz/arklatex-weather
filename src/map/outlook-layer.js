@@ -96,7 +96,7 @@ export function createOutlookLayer(map, geo) {
     const tiers = [...local.entries()].sort((a, b) => rank(a) - rank(b));
     const worst = tiers.length ? tiers[tiers.length - 1][1] : null;
     return {
-      worst: worst ? { label: worst.label, color: worst.fill } : null,
+      worst: worst ? { label: worst.label, color: worst.fill, order: worst.order } : null,
       sig,
       legend: tiers.map(([, e]) => ({ label: e.label, color: e.fill })),
     };

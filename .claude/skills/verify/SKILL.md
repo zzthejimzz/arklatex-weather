@@ -36,7 +36,7 @@ driving a real browser and screenshotting, never by importing modules.
 - `/?replay=loop-smoke&loop` — two warnings, wraps every ~70 s; fastest way
   to see issue → expiry → re-issue churn.
 - `/?soak` — logs one JSON memory sample per minute; `window.__soak` array.
-- `/?cam=lat,lon,zoom`, `/?lsr`, `/?mcd`, `/?panel` (3-day board),
+- `/?cam=lat,lon,zoom`, `/?lsr`, `/?mcd`, `/?panel` (regional 3-day outlook),
   `/?panel=city` (7-day spotlight), `/?temps` (current-temps map) — dev park
   modes.
 

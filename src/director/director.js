@@ -291,7 +291,7 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
     plan.push({ type: 'outlook', day: 'day3', label: 'Day 3 Convective Outlook', dwell: busy ? 10_000 : 15_000 });
     // Quiet-day depth, in "now → recent past → next 3 days → the week" order:
     // current temps, rainfall totals + the drought picture (a natural pair:
-    // who got rain, who still needs it), the 3-day board, one city's 7 days.
+    // who got rain, who still needs it), the regional 3-day outlook, one city's 7 days.
     const obs = obsFeed?.get() ?? [];
     if (obs.length >= 6) plan.push({ type: 'temps', dwell: busy ? 15_000 : 22_000 });
     // Feels-like right after temps, but only when it's a story: heat index
@@ -388,7 +388,7 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
       plan.push({ type: 'forecast', dwell: 30_000 });
       plan.push({ type: 'forecast-city', dwell: busy ? 18_000 : 25_000 });
     }
-    // Beyond the 7-day board: CPC's 6–10 & 8–14 day temperature/precip
+    // Beyond the 7-day spotlight: CPC's 6–10 & 8–14 day temperature/precip
     // outlooks — the "warmer/wetter than normal next week?" read. One stop per
     // product the region actually leans on; Equal-Chances products self-skip
     // (products() returns only the leaning ones, and the runtime re-checks the
@@ -600,16 +600,25 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
         alertsLayer.highlight(null);
         hideChip();
         outlookLayer.show('day1');
-        if (!forecastPanel?.show()) return advance();
-        // show() already shrank the map + invalidateSize'd, so this fly
-        // frames the region in the reduced viewport.
-        fly(regionBounds);
+        if (!forecastPanel?.ready()) return advance();
         dwellUntil = Date.now() + FLY_MS + step.dwell;
+        const myShot = dwellUntil;
+        // The outlook card tags each day with its SPC risk. The Day 1–3
+        // categoricals aired earlier this lap, so the peeks are normally
+        // cache hits and the previous shot holds only a beat.
+        (async () => {
+          const [day1, day2, day3] = await Promise.all(['day1', 'day2', 'day3'].map(d => outlookLayer.peek(d, 'cat')));
+          if (dwellUntil !== myShot) return;
+          if (!forecastPanel.show({ spc: { day1, day2, day3 } })) { dwellUntil = 0; return; }
+          // show() already shrank the map + invalidateSize'd, so this fly
+          // frames the region in the reduced viewport.
+          fly(regionBounds);
+        })();
         return;
       }
       case 'forecast-city': {
-        // Runs right after the board, so the panel is usually already open —
-        // the content swap (board → one city's week) reads as a page turn.
+        // Runs right after the outlook, so the panel is usually already open —
+        // the content swap (region → one city's week) reads as a page turn.
         touring = null;
         popup.hide();
         alertsLayer.highlight(null);

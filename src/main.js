@@ -580,15 +580,21 @@ async function boot() {
     director.boot();
   }
   if (params.has('panel')) {
-    // ?panel forces the 3-day board; ?panel=city forces the 7-day spotlight.
+    // ?panel forces the regional 3-day outlook; ?panel=city forces the
+    // 7-day spotlight.
     const city = params.get('panel') === 'city';
     if (visualTest) {
-      city ? forecastPanel.showCity(0) : forecastPanel.show();
+      city ? forecastPanel.showCity(0) : forecastPanel.show({ spc: VISUAL_FIXTURES.forecastSpc });
       document.documentElement.dataset.visualReady = 'forecast';
     } else {
-      const t = setInterval(() => {
-        if (city ? forecastPanel.showCity(0) : forecastPanel.show()) clearInterval(t);
-      }, 500);
+      // The outlook tags days with their SPC risk — peek the categoricals first.
+      const spc = city ? Promise.resolve({}) : Promise.all(['day1', 'day2', 'day3'].map(d => outlookLayer.peek(d, 'cat')))
+        .then(([day1, day2, day3]) => ({ day1, day2, day3 }));
+      spc.then(s => {
+        const t = setInterval(() => {
+          if (city ? forecastPanel.showCity(0) : forecastPanel.show({ spc: s })) clearInterval(t);
+        }, 500);
+      });
     }
   }
   if (params.has('almanac')) {

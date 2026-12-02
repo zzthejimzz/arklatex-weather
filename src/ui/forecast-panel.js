@@ -1,4 +1,4 @@
-// Slide-in 3-day forecast board for the idle cycle. The map snaps narrower
+// Slide-in forecast panel for the idle cycle. The map snaps narrower
 // the moment the panel starts sliding in (the resize reads as part of the
 // panel motion on air), and the director re-frames the region right after —
 // so invalidateSize must run synchronously here, before that fly starts.
@@ -9,6 +9,7 @@ import { sunInfo } from '../utils/sun.js';
 import { LOCAL_THRESHOLD } from '../data/aurora.js';
 import { ytdStyle, ytdRange } from '../map/warnings-ytd-layer.js';
 import { icon } from './icons.js';
+import { regionOutlook, fmtAmount } from '../data/forecast.js';
 
 // Sun & Daylight anchor: Shreveport-ish center of the CWA. Sunrise/sunset vary
 // under two minutes across the region, so one point speaks for all of it.
@@ -25,27 +26,37 @@ function fmtDaylightDelta(sec) {
   return `${ss} sec`;
 }
 
-function dayCell(d) {
-  const lo = d.lo != null ? ` / <span class="lo">${d.lo}°</span>` : '';
-  const wind = d.wind >= 15 ? ` · ${icon('wind')} ${d.wind}` : '';
-  return `
-    <div class="fc-day">
-      <div class="fc-dow">${d.dow}</div>
-      <div class="fc-ico">${d.icon}</div>
-      <div class="fc-temp"><b>${d.hi}°</b>${lo}</div>
-      <div class="fc-meta">${icon('drop')} ${d.precip}%${wind}</div>
-    </div>`;
-}
+// "69–73°" across the cities, or one number when they all agree.
+const tempRange = r => (r.min === r.max ? `${r.max}°` : `${r.min}–${r.max}°`);
 
-function cityRow(c) {
+// One column of the regional outlook. Optional rows (winter totals, the SPC
+// tag) render in every column whenever any column has them, so the stat
+// rows stay aligned across the three days.
+function outlookCol(c, { winter, risk }) {
+  const miss = '<span class="ro-miss">—</span>';
+  const amount = fmtAmount(c.qpf);
+  const snowIce = [
+    (c.snow?.max ?? 0) >= 0.1 && `${fmtAmount(c.snow)} snow`,
+    (c.ice?.max ?? 0) >= 0.01 && `${fmtAmount(c.ice)} ice`,
+  ].filter(Boolean).join(' · ');
   return `
-    <div class="fc-city">
-      <div class="fc-name">
-        ${c.name}
-        <span class="fc-state">${c.state}</span>
-        <span class="fc-short">${c.days[0].short}</span>
+    <div class="ro-day${c.risk ? ' risk' : ''}"${c.risk ? ` style="--risk:${c.risk.color}"` : ''}>
+      <div class="ro-top">
+        <div class="ro-dow">${c.dow}</div>
+        <div class="fc-ico ro-ico">${c.icon}</div>
+        <div class="ro-short">${c.short}</div>
       </div>
-      ${c.days.slice(0, 3).map(dayCell).join('')}
+      <div class="ro-temps">
+        <div class="ro-hi" style="color:${tempColor(c.hi.max)}">${tempRange(c.hi)}</div>
+        <div class="ro-lo">${c.lo ? `low ${tempRange(c.lo)}` : '&nbsp;'}</div>
+      </div>
+      <div class="ro-stats">
+        <div>${icon('drop')} <b>${c.precip}%</b> chance</div>
+        <div>${icon('heavy-rain')} ${amount ? `<b>${amount}</b> rain` : c.qpf ? 'no rain' : miss}</div>
+        <div>${icon('wind-gust')} ${c.gust != null ? `gusts <b>${c.gust}</b> mph` : miss}</div>
+        ${winter ? `<div>${icon('snow')} ${snowIce ? `<b>${snowIce}</b>` : 'none'}</div>` : ''}
+      </div>
+      ${risk ? `<div class="ro-risk">${c.risk ? `<span class="an-pill" style="color:${c.risk.color};background:${c.risk.color}1f;border-color:${c.risk.color}66">${c.risk.label} Risk</span>` : '<span class="ro-miss">no severe risk</span>'}</div>` : ''}
     </div>`;
 }
 
@@ -71,15 +82,35 @@ export function createForecastPanel({ root, map, forecasts }) {
     return !!forecasts.get();
   }
 
-  function show() {
+  // Regional 3-day outlook — the six cities rolled into one column per day
+  // (data/forecast.js regionOutlook), the story lines, and the region's
+  // warmest/coolest spot. `spc` is the Day 1–3 categorical summary per day.
+  function show({ spc } = {}) {
     const data = forecasts.get();
-    if (!data) return false;
+    const o = regionOutlook(data?.cities, spc);
+    if (!o) return false;
+    const opts = {
+      winter: o.cols.some(c => (c.snow?.max ?? 0) >= 0.1 || (c.ice?.max ?? 0) >= 0.01),
+      risk: o.cols.some(c => c.risk),
+    };
+    const ext = (cls, label, e) => e ? `
+      <div class="ro-ext-cell ${cls}">
+        <span class="ac-label">${label}</span>
+        <b style="color:${tempColor(e.temp)}">${e.temp}°</b>
+        <span class="ro-ext-where">${e.city} · ${e.when}</span>
+      </div>` : '';
     root.innerHTML = `
       <div class="fc-head">
-        <div class="fc-title">${icon('calendar')} 3-Day <span class="grad">Forecast</span></div>
-        <div class="fc-sub">National Weather Service · updated ${formatLocalTime(data.at)}</div>
+        <div class="fc-title">${icon('calendar')} ArkLaTex 3-Day <span class="grad">Outlook</span></div>
+        <div class="fc-sub">${data.cities.length} cities · National Weather Service · updated ${formatLocalTime(data.at)}</div>
       </div>
-      ${data.cities.map(cityRow).join('')}`;
+      <div class="ro-days">${o.cols.map(c => outlookCol(c, opts)).join('')}</div>
+      <div class="alm-sec">The Story</div>
+      <div class="ro-story">${o.story.map(l => `<div class="ro-line"><span class="rl-ico weather-colored">${l.icon}</span><span>${l.html}</span></div>`).join('')}</div>
+      <div class="ro-ext">
+        ${ext('hot', 'Warmest', o.warmest)}
+        ${ext('cold', 'Coolest', o.coolest)}
+      </div>`;
     stage.classList.add('forecast-open');
     root.classList.add('open');
     map.invalidateSize({ animate: false });

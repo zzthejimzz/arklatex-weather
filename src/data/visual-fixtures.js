@@ -7,9 +7,9 @@ import { enrichAlert } from './alerts.js';
 export const VISUAL_NOW_ISO = '2026-07-19T18:00:00.000Z';
 
 const days = [
-  { dow: 'SUN', icon: icon('sun'), short: 'Sunny and hot', hi: 96, lo: 76, precip: 5, wind: 9 },
-  { dow: 'MON', icon: icon('partly-cloudy'), short: 'Partly cloudy', hi: 94, lo: 75, precip: 20, wind: 12 },
-  { dow: 'TUE', icon: icon('storm'), short: 'Scattered thunderstorms', hi: 89, lo: 72, precip: 50, wind: 18 },
+  { dow: 'Today', name: 'Today', date: '2026-07-19', icon: icon('sun'), short: 'Sunny and hot', hi: 96, lo: 76, precip: 5, wind: 9, qpf: 0, snow: 0, ice: 0, gust: 16, severe: false },
+  { dow: 'Mon', name: 'Monday', date: '2026-07-20', icon: icon('partly-cloudy'), short: 'Partly cloudy', hi: 94, lo: 75, precip: 20, wind: 12, qpf: 0.04, snow: 0, ice: 0, gust: 21, severe: false },
+  { dow: 'Tue', name: 'Tuesday', date: '2026-07-21', icon: icon('storm'), short: 'Scattered thunderstorms', hi: 89, lo: 72, precip: 50, wind: 18, qpf: 0.4, snow: 0, ice: 0, gust: 34, severe: true },
 ];
 
 const forecastCities = [
@@ -22,7 +22,7 @@ const forecastCities = [
 ].map(([name, state, delta]) => ({
   name,
   state,
-  days: days.map(d => ({ ...d, hi: d.hi + delta, lo: d.lo + delta })),
+  days: days.map(d => ({ ...d, hi: d.hi + delta, lo: d.lo + delta, qpf: d.qpf * (1 + delta / 4) })),
 }));
 
 const pollenCities = [
@@ -53,6 +53,11 @@ const pollenCities = [
 
 export const VISUAL_FIXTURES = {
   forecast: { at: Date.parse(VISUAL_NOW_ISO), cities: forecastCities },
+  forecastSpc: {
+    day1: { worst: null },
+    day2: { worst: { label: 'Marginal', color: '#66a366', order: 1 } },
+    day3: { worst: { label: 'Slight', color: '#f5f57a', order: 2 } },
+  },
   almanac: {
     name: 'Shreveport', state: 'LA', obsId: 'KSHV', since: 1874,
     normalHi: 94, normalLo: 75, recordHi: 108, recordHiYear: 1901,

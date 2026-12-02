@@ -794,34 +794,71 @@ path.warn-flash { animation: warnFlash 0.8s ease-in-out infinite; }
 }
 .fc-sub { font-size: 14px; color: var(--text-muted); font-family: var(--font-mono); margin-top: 5px; }
 
-.fc-city {
-  flex: 1; min-height: 0;
-  display: grid; grid-template-columns: 185px repeat(3, 1fr);
-  align-items: center; gap: 6px;
-  border-top: 1px solid var(--border-light);
-  padding: 6px 0;
+/* Regional 3-day outlook: one column per day, ranges across the cities */
+.fc-ico { font-size: 42px; line-height: 1.2; margin: 3px 0 2px; }
+.ro-days {
+  flex: 1; min-height: 0; margin-top: 10px;
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;
 }
-.fc-name { font-size: 23px; font-weight: 700; line-height: 1.15; }
-.fc-state {
-  display: block; font-size: 13px; color: var(--text-muted);
-  font-weight: 600; letter-spacing: 0.07em; margin-top: 2px;
+.ro-day {
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  padding: 16px 10px 14px; text-align: center;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border-light);
+  border-radius: 12px;
 }
-.fc-short {
-  font-size: 13px; color: var(--text-muted); font-weight: 500;
-  margin-top: 6px; line-height: 1.3;
+/* A day under an SPC Marginal+ risk takes a wash of the risk color */
+.ro-day.risk {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--risk) 14%, transparent), rgba(255, 255, 255, 0.02) 60%);
+  border-color: color-mix(in srgb, var(--risk) 45%, transparent);
+}
+.ro-dow {
+  font-size: 16px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase;
+  color: var(--text-muted); font-family: var(--font-mono);
+}
+.ro-top, .ro-temps { display: flex; flex-direction: column; align-items: center; }
+.ro-day .ro-ico { margin: 10px 0 8px; }
+.ro-day .ro-ico svg.icon { width: 88px; height: 88px; }
+.ro-short {
+  font-size: 17px; font-weight: 600; line-height: 1.3; min-height: 2.6em;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.fc-day { text-align: center; }
-.fc-dow {
-  font-size: 13px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase;
+.ro-hi { font-size: 38px; font-weight: 800; font-family: var(--font-mono); line-height: 1.1; white-space: nowrap; }
+.ro-lo { font-size: 18px; color: var(--text-muted); font-family: var(--font-mono); margin-top: 4px; }
+.ro-stats {
+  align-self: stretch; padding-top: 12px;
+  border-top: 1px solid var(--border-light);
+  display: flex; flex-direction: column; gap: 9px;
+  font-size: 15px; color: var(--text-muted); font-family: var(--font-mono);
+}
+.ro-stats > div { display: flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap; }
+.ro-stats b { color: var(--text-primary); font-weight: 700; }
+.ro-miss { color: var(--text-muted); opacity: 0.6; }
+.ro-risk { min-height: 34px; display: flex; align-items: center; }
+.ro-risk .an-pill { font-size: 14px; padding: 5px 13px; border: 1px solid; }
+.ro-risk .ro-miss { font-size: 13px; font-family: var(--font-mono); }
+
+.ro-story { display: flex; flex-direction: column; gap: 8px; }
+.ro-line { display: flex; align-items: flex-start; gap: 12px; font-size: 18px; line-height: 1.35; }
+.ro-line .rl-ico { flex: none; margin-top: 1px; }
+.ro-line .rl-ico svg.icon { width: 24px; height: 24px; }
+.ro-line b { font-weight: 700; }
+
+.ro-ext { margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ro-ext-cell {
+  display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto;
+  column-gap: 14px; align-items: center;
+  padding: 10px 16px; border-radius: 12px; border: 1px solid var(--border-light);
+}
+.ro-ext-cell.hot { background: linear-gradient(165deg, rgba(226, 60, 60, 0.13), rgba(226, 60, 60, 0.02) 70%); border-color: rgba(226, 60, 60, 0.3); }
+.ro-ext-cell.cold { background: linear-gradient(165deg, rgba(96, 165, 250, 0.13), rgba(96, 165, 250, 0.02) 70%); border-color: rgba(96, 165, 250, 0.3); }
+.ro-ext-cell .ac-label {
+  grid-column: 2; font-size: 13px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase;
   color: var(--text-muted); font-family: var(--font-mono);
 }
-.fc-ico { font-size: 42px; line-height: 1.2; margin: 3px 0 2px; }
-.fc-temp { font-size: 20px; font-family: var(--font-mono); }
-.fc-temp b { font-weight: 700; }
-.fc-temp .lo { color: var(--text-muted); }
-.fc-meta { font-size: 14px; color: var(--text-muted); font-family: var(--font-mono); margin-top: 3px; }
+.ro-ext-cell b { grid-row: 1 / 3; grid-column: 1; font-size: 40px; font-weight: 800; line-height: 1; }
+.ro-ext-cell .ro-ext-where { grid-column: 2; font-size: 16px; font-weight: 600; }
 
 /* 7-day single-city spotlight (same panel, one row per day) */
 .fc-spot { flex: 1; min-height: 0; display: flex; flex-direction: column; }
