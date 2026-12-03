@@ -86,6 +86,7 @@ file can't be read, the script uses `default.jpg` instead.
 | `fog` | dense fog advisory | cloudy |
 | `wind` | wind advisory, gusts ≥ 35 mph | cloudy → clear |
 | `cloudy` | overcast quiet days | clear |
+| `clearing` | rain ending inside the window | clear → cloudy |
 | `clear` | sunny / partly sunny | default |
 | `default` | last resort for any scene | — |
 
