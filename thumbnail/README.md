@@ -1,14 +1,29 @@
-# Daily YouTube thumbnail
+# YouTube thumbnail + title
 
-Every morning at 5:30 AM CT, `arklatex-thumbnail.timer` runs
-`scripts/thumbnail.js --upload`. The script:
+`arklatex-thumbnail.timer` runs `scripts/thumbnail.js --upload` three times a
+day. Each run describes the stretch of time its thumbnail will be on air:
 
-1. Reads the day's weather from the sources the broadcast already uses: the NWS
-   forecasts for the six anchor cities, SPC's categorical and tornado/wind/hail
-   outlooks, WPC's excessive-rain outlook, and active NWS alerts. It only
-   counts what touches the ArkLaTex region.
+| Run (CT) | Window | Typical headlines |
+|---|---|---|
+| 5:30 AM | 6 AM–noon | RAINY MORNING · CLEARING SKIES · FREEZING START · SEVERE STORMS LATER TODAY |
+| 12:00 PM | noon–6 PM | SUNNY & MILD · STORMS MOVING IN · SEVERE STORM THREAT |
+| 6:00 PM | 6 PM–6 AM | CLEAR & COLD · FREEZING TONIGHT · SEVERE THREAT TONIGHT |
+
+The noon and 6 PM runs also pick up SPC's 1630Z and 20Z Day 1 updates. The
+script works out the window from the clock (`--part auto`), so a catch-up run
+after a reboot describes the right one. Each run:
+
+1. Reads the weather from the sources the broadcast already uses: the NWS
+   **hourly** forecasts (plus each point's grid for rain/snow/ice totals and
+   gusts) for the six anchor cities, SPC's categorical and tornado/wind/hail
+   outlooks, WPC's excessive-rain outlook, and NWS alerts in effect during
+   the window. It only counts what touches the ArkLaTex region.
+   `windows.js` rolls the hours in the window into one regional summary,
+   including whether rain is ending ("CLEARING SKIES: rain ending by 9 AM")
+   or arriving ("STORMS MOVING IN ~3 PM") inside it.
 2. Passes that to `scenario.js`. Its rules run most serious first: severe →
-   winter → flooding → heat → freeze → fog → wind → rain → cloudy/sunny. The
+   winter → flooding → heat → freeze → fog → wind → rain changing → rain →
+   cloudy/sunny. The
    first match sets the headline, the details pill, the badge (SPC risk or
    alert) and the background art.
 3. Fills `template.html`, takes a 1280×720 screenshot with headless Chromium,
@@ -17,7 +32,7 @@ Every morning at 5:30 AM CT, `arklatex-thumbnail.timer` runs
 
 ## Title
 
-The channel's own title stays, and the day's weather goes in front of it:
+The channel's own title stays, and the window's weather goes in front of it:
 
 ```
 🔴 Enhanced Risk: Severe Storms | ArkLaTex Weather LIVE 24/7 | Radar, Alerts & Local Forecasts
@@ -25,7 +40,7 @@ The channel's own title stays, and the day's weather goes in front of it:
 🔴 Sunny & Mild | ArkLaTex Weather LIVE 24/7 | Radar, Alerts & Local Forecasts
 ```
 
-Each run removes the previous day's `🔴 … | ` before adding the new one, so
+Each run removes the previous run's `🔴 … | ` before adding the new one, so
 prefixes never stack. To change the channel's own title, edit it in Studio
 as usual (keep the weather prefix or leave it off; the next run handles
 either). Don't start your own title with 🔴, or the script will treat it as
@@ -37,8 +52,9 @@ limit. Every run, upload or not, prints the title it would set.
 ## Preview locally
 
 ```bash
-node scripts/thumbnail.js --day tomorrow      # → thumbnail/out/thumbnail.jpg (+ .json with the facts)
-node scripts/thumbnail.js                     # today (before ~6 PM, while today's daytime forecast exists)
+node scripts/thumbnail.js                     # the current window → thumbnail/out/thumbnail.jpg (+ .json with the facts)
+node scripts/thumbnail.js --part night        # a specific window: am | pm | night | day (whole day)
+node scripts/thumbnail.js --day tomorrow      # tomorrow morning (add --part pm etc. for the others)
 node scripts/thumbnail.js --facts my.json     # render hand-edited facts to try a scenario
 ```
 
@@ -94,7 +110,8 @@ weather for each scene.
    lines it prints into `/etc/arklatex.env` on the VPS.
 
 The channel needs to be phone-verified before it can use custom thumbnails.
-Each run uses 102 of YouTube's 10,000 daily quota units (thumbnail 51, title 51).
+Each run uses 102 of YouTube's 10,000 daily quota units (thumbnail 51, title 51),
+so three runs a day use about 306.
 
 ## Turn on the timer (VPS)
 
@@ -105,9 +122,3 @@ systemctl start arklatex-thumbnail.service      # one run now; check the result
 journalctl -u arklatex-thumbnail -n 20
 systemctl enable --now arklatex-thumbnail.timer
 ```
-
-## Later: morning/afternoon thumbnails
-
-The rules don't care how long the forecast window is. To split the day, add a
-facts builder in `scripts/thumbnail.js` for part-day windows (the NWS hourly
-forecast, or the grid's 6-hour blocks), plus a second timer around noon.

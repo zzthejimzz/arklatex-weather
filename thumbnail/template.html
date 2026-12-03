@@ -131,8 +131,7 @@
     .map((t, i) => `<span class="line l${i + 1}" data-text="${esc(t)}"><span class="fill">${esc(t)}</span></span>`).join('');
   $('details').innerHTML = T.details.map(esc).join('<span class="dot"></span>');
   $('strip').innerHTML = T.strip.map(s => `<div class="it" style="color:${s.color}">${s.svg}<span style="color:#fff">${s.label}</span></div>`).join('');
-  $('temps').innerHTML = (T.temps.hi != null ? `<div class="hi"><small>HIGH</small><b>${T.temps.hi}°</b></div>` : '')
-    + (T.temps.lo != null ? `<div class="lo"><small>LOW</small><b>${T.temps.lo}°</b></div>` : '');
+  $('temps').innerHTML = T.temps.map(t => `<div class="${t.kind}"><small>${esc(t.label)}</small><b>${t.value}°</b></div>`).join('');
 
   // Shrink-to-fit: start big, step down until the text clears its box.
   function fit(el, max, min, width) {

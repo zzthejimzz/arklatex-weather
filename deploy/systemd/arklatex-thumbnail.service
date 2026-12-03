@@ -1,5 +1,5 @@
 [Unit]
-Description=ArkLaTex daily YouTube thumbnail (oneshot; scheduled by timer)
+Description=ArkLaTex YouTube thumbnail + title (oneshot; scheduled by timer)
 After=network-online.target
 Wants=network-online.target
 

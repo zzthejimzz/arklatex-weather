@@ -5,7 +5,7 @@
 // cached; forecasts refresh every 30 minutes. Feeds the idle-cycle forecast
 // panel (ui/forecast-panel.js) — the regional outlook card via
 // regionOutlook() below, and the per-city 7-day spotlight.
-const CITIES = [
+export const CITIES = [
   { name: 'Shreveport', state: 'LA',    lat: 32.525, lon: -93.750 },
   { name: 'Texarkana',  state: 'TX/AR', lat: 33.425, lon: -94.048 },
   { name: 'Longview',   state: 'TX',    lat: 32.500, lon: -94.740 },
@@ -53,7 +53,7 @@ const windMax = s => { const m = String(s ?? '').match(/(\d+)(?!.*\d)/); return 
 const pop = p => p?.probabilityOfPrecipitation?.value ?? 0;
 // The NWS text generator's own severe wording ("Some of the storms could be
 // severe", "Severe storms possible") — the daily periods carry no flag for it.
-const SEVERE_RE = /could be severe|severe (thunder)?storms? (are )?(possible|likely)/i;
+export const SEVERE_RE = /could be severe|severe (thunder)?storms? (are )?(possible|likely)/i;
 
 // Daytime periods anchor each card; the following night supplies the low and
 // its precip chance. Booting in the evening (first period = "Tonight") simply
@@ -98,7 +98,7 @@ function interval(validTime) {
 // Accumulation over [a, b): each grid block contributes the share of its
 // interval that falls inside the window (blocks are 6 h; the day window runs
 // from the daytime period's start to the end of the following night).
-function sumOver(layer, a, b) {
+export function sumOver(layer, a, b) {
   let total = 0;
   for (const v of layer?.values ?? []) {
     if (v.value == null) continue;
@@ -109,7 +109,7 @@ function sumOver(layer, a, b) {
   return total;
 }
 
-function maxOver(layer, a, b) {
+export function maxOver(layer, a, b) {
   let max = null;
   for (const v of layer?.values ?? []) {
     if (v.value == null) continue;
@@ -119,8 +119,8 @@ function maxOver(layer, a, b) {
   return max;
 }
 
-const MM_TO_IN = 1 / 25.4;
-const KMH_TO_MPH = 0.621371;
+export const MM_TO_IN = 1 / 25.4;
+export const KMH_TO_MPH = 0.621371;
 
 function addGridNumbers(days, grid) {
   for (const d of days) {

@@ -1,9 +1,14 @@
 [Unit]
-Description=Set the ArkLaTex YouTube thumbnail from the day's forecast at 5:30 AM CT
+Description=Refresh the ArkLaTex YouTube thumbnail + title for the morning, afternoon and night
 
 [Timer]
+# Each run describes the window it airs through (scripts/thumbnail.js picks
+# it from the hour): 5:30 AM → morning, noon → afternoon (after SPC's 1630Z
+# Day 1 update), 6 PM → tonight (after the 20Z update).
 OnCalendar=*-*-* 05:30:00 America/Chicago
-# Catch up after a reboot/outage that spanned 5:30.
+OnCalendar=*-*-* 12:00:00 America/Chicago
+OnCalendar=*-*-* 18:00:00 America/Chicago
+# Catch up after a reboot/outage that spanned a run.
 Persistent=true
 
 [Install]

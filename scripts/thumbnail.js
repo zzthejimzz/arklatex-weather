@@ -1,10 +1,12 @@
-// Daily YouTube thumbnail: read the day's weather from the same sources the
-// broadcast uses, pick a story (thumbnail/scenario.js), draw it
-// (thumbnail/template.html via headless Chromium) and optionally set it on
-// the live broadcast.
+// YouTube thumbnail + title for one part of the day: read the weather from
+// the same sources the broadcast uses, pick a story (thumbnail/scenario.js),
+// draw it (thumbnail/template.html via headless Chromium) and optionally set
+// it on the live broadcast. arklatex-thumbnail.timer runs it at 5:30 AM,
+// noon and 6 PM CT; each run describes the window it will air through.
 //
-//   node scripts/thumbnail.js                   today's thumbnail → thumbnail/out/
-//   node scripts/thumbnail.js --day tomorrow    preview tomorrow's
+//   node scripts/thumbnail.js                   the current window → thumbnail/out/
+//   node scripts/thumbnail.js --part pm         a specific window: am | pm | night | day
+//   node scripts/thumbnail.js --day tomorrow    preview tomorrow (morning unless --part)
 //   node scripts/thumbnail.js --facts f.json    render hand-written facts (try a scenario)
 //   node scripts/thumbnail.js --upload          also set it (and the title) on the live stream
 //
@@ -15,11 +17,12 @@ import { join, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright-core';
-import { createCityForecasts, regionOutlook } from '../src/data/forecast.js';
+import { CITIES } from '../src/data/forecast.js';
 import { summarizeOutlook } from '../src/utils/outlook-summary.js';
 import { geometriesIntersect } from '../src/utils/geometry.js';
 import { ICONS } from '../src/ui/icons.js';
 import { pickScenario, titlePhrases } from '../thumbnail/scenario.js';
+import { PARTS, autoPart, ctTime, regionWindow, tempsCard, tonightLows } from '../thumbnail/windows.js';
 import { accessToken, liveVideoId, setThumbnail, setTitle, composeTitle } from '../thumbnail/youtube.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -30,6 +33,7 @@ const MAX_BYTES = 2 * 1024 * 1024; // YouTube's thumbnail limit
 const { values: args } = parseArgs({
   options: {
     day: { type: 'string', default: 'today' },
+    part: { type: 'string', default: 'auto' },
     facts: { type: 'string' },
     out: { type: 'string', default: join(THUMB, 'out', 'thumbnail.jpg') },
     upload: { type: 'boolean', default: false },
@@ -37,6 +41,7 @@ const { values: args } = parseArgs({
 });
 
 const dateFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago' }); // YYYY-MM-DD
+const dayFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', weekday: 'long' });
 const TIMEOUT = 30_000;
 
 async function getJson(url) {
@@ -51,21 +56,49 @@ async function optional(label, fn) {
   try { return await fn(); } catch (err) { console.warn(`[thumbnail] ${label}:`, err.message); return null; }
 }
 
-async function gatherFacts(dayArg) {
+// One city's NWS hourly + daily forecast and raw grid. The hourly forecast is
+// the one hard requirement; daily (severe wording) and grid (totals, gusts)
+// only add detail.
+async function cityData(city) {
+  const { forecast, forecastHourly, forecastGridData } = (await getJson(`https://api.weather.gov/points/${city.lat},${city.lon}`)).properties;
+  const [hourly, daily, grid] = await Promise.all([
+    getJson(forecastHourly),
+    optional(`${city.name} daily`, () => getJson(forecast)),
+    optional(`${city.name} grid`, () => getJson(forecastGridData)),
+  ]);
+  return { name: city.name, hourly: hourly.properties.periods ?? [], daily: daily?.properties.periods ?? [], grid: grid?.properties ?? null };
+}
+
+async function gatherFacts(dayArg, partArg) {
   const geo = JSON.parse(await readFile(join(ROOT, 'public/geo/arklatex.json'), 'utf8'));
   const hull = { type: 'Polygon', coordinates: [geo.hull] };
 
-  const fc = createCityForecasts();
-  await fc.start();
-  fc.stop();
-  const cities = fc.get()?.cities;
-  if (!cities) throw new Error('NWS forecasts unavailable (fewer than 4 cities resolved)');
-
   const today = dateFmt.format(new Date());
   const date = dayArg === 'tomorrow' ? dateFmt.format(new Date(Date.now() + 86_400_000)) : today;
+  let part = partArg === 'auto' ? (date === today ? autoPart() : 'am') : partArg;
+  if (!PARTS[part]) throw new Error(`--part must be am, pm, night, day or auto (got ${partArg})`);
+
+  const results = await Promise.allSettled(CITIES.map(cityData));
+  for (const r of results) if (r.status === 'rejected') console.warn('[thumbnail] city forecast:', r.reason.message);
+  const cities = results.filter(r => r.status === 'fulfilled').map(r => r.value);
+  if (cities.length < 4) throw new Error(`NWS forecasts unavailable (${cities.length} of ${CITIES.length} cities resolved)`);
+
+  // The window, clipped to now — and if it has already passed (a manual
+  // --part am at 1 PM), fall back to the rest of the day.
+  const now = Date.now();
+  const bounds = p => [Math.max(now, ctTime(date, PARTS[p].from)), ctTime(date, PARTS[p].to)];
+  let [a, b] = bounds(part);
+  let col = regionWindow(cities, a, b);
+  if (!col && part !== 'day') {
+    console.warn(`[thumbnail] the ${part} window has passed — using the rest of the day`);
+    part = 'day';
+    [a, b] = bounds(part);
+    col = regionWindow(cities, a, b);
+  }
+  if (!col) throw new Error(`no hourly forecast left for ${date}; try --day tomorrow`);
+
   const dayN = Math.round((Date.parse(date) - Date.parse(today)) / 86_400_000) + 1;
   const spcDay = `day${dayN}`;
-
   const SPC = 'https://www.spc.noaa.gov/products/outlook';
   const spcSummary = hazard => optional(`SPC ${spcDay} ${hazard}`, async () =>
     summarizeOutlook(await getJson(`${SPC}/${spcDay}otlk_${hazard}.lyr.geojson`), hazard, hull));
@@ -79,14 +112,7 @@ async function gatherFacts(dayArg) {
       .map(f => Number(f.properties.dn)));
   })) ?? 0;
 
-  const outlook = regionOutlook(cities, { [spcDay]: cat });
-  const col = outlook.cols.find(c => c.days[0]?.date === date);
-  if (!col) throw new Error(`no daytime forecast for ${date} — today's has passed this late; try --day tomorrow`);
-
-  // Alerts in effect at any point in the window (the daytime period through
-  // the following night), inside the region.
-  const winStart = col.days[0].start;
-  const winEnd = col.days[0].end;
+  // Alerts in effect at any point in the window, inside the region.
   const alerts = (await optional('NWS alerts', async () => {
     const data = await getJson('https://api.weather.gov/alerts/active?status=actual&area=AR,LA,TX,OK');
     return (data.features ?? []).filter(f => {
@@ -94,18 +120,20 @@ async function gatherFacts(dayArg) {
       if (p.messageType === 'Cancel') return false;
       const from = Date.parse(p.onset ?? p.effective);
       const to = Date.parse(p.ends ?? p.expires);
-      if (!(from < winEnd && to > winStart)) return false;
+      if (!(from < b && to > a)) return false;
       if ((p.geocode?.UGC ?? []).some(c => geo.zones[c])) return true;
       return f.geometry ? geometriesIntersect(f.geometry, hull) : false;
     }).map(f => f.properties.event);
   })) ?? [];
 
   return {
-    date, name: col.name, isToday: date === today,
+    date, name: dayFmt.format(ctTime(date, 12)), isToday: date === today, part,
     spc: { cat, torn, wind, hail },
     ero,
     alerts: [...new Set(alerts)],
-    col: { ...col, days: undefined, icon: undefined },
+    col,
+    tonightLo: tonightLows(cities, date),
+    temps: tempsCard(cities, date, part, now),
   };
 }
 
@@ -193,7 +221,7 @@ async function render(scenario, artPath) {
 
 // --facts takes bare facts or a previous run's sidecar ({ facts, scenario, art }).
 const loaded = args.facts ? JSON.parse(await readFile(args.facts, 'utf8')) : null;
-const facts = loaded ? loaded.facts ?? loaded : await gatherFacts(args.day);
+const facts = loaded ? loaded.facts ?? loaded : await gatherFacts(args.day, args.part);
 const scenario = pickScenario(facts);
 const artPath = await pickArt(scenario.art, scenario.season);
 const jpeg = await render(scenario, artPath);
@@ -201,7 +229,7 @@ const jpeg = await render(scenario, artPath);
 await mkdir(dirname(args.out), { recursive: true });
 await writeFile(args.out, jpeg);
 await writeFile(args.out.replace(/\.jpe?g$/i, '.json'), JSON.stringify({ facts, scenario, art: artPath }, null, 2));
-console.log(`[thumbnail] ${facts.date} → ${scenario.key}: "${scenario.headline.join(' ')}" | ${scenario.details.join(' • ')} → ${args.out} (${Math.round(jpeg.length / 1024)} KB)`);
+console.log(`[thumbnail] ${facts.date} ${facts.part ?? 'day'} → ${scenario.key}: "${scenario.headline.join(' ')}" | ${scenario.details.join(' • ')} → ${args.out} (${Math.round(jpeg.length / 1024)} KB)`);
 
 // Preview the title against the channel's current base title (or
 // YT_BASE_TITLE) so a local run shows exactly what --upload would set.
