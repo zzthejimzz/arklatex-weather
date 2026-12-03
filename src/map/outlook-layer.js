@@ -6,8 +6,8 @@
 // probabilities) emphasized with every tier visible.
 import L from 'leaflet';
 import { fetchOutlook } from '../utils/spc-api.js';
-import { styleForFeature, normalizeLabel, HAZARD_MAPS } from '../utils/map-colors.js';
-import { geometriesIntersect } from '../utils/geometry.js';
+import { styleForFeature, normalizeLabel } from '../utils/map-colors.js';
+import { summarizeOutlook } from '../utils/outlook-summary.js';
 
 const AMBIENT_OPACITY = 0.22;
 const EMPHASIZED_OPACITY = 0.5;
@@ -15,6 +15,7 @@ const REFRESH_MS = 15 * 60 * 1000;
 
 export function createOutlookLayer(map, geo) {
   const hull = { type: 'Polygon', coordinates: [geo.hull] };
+  const summarize = (data, hazard) => summarizeOutlook(data, hazard, hull);
   let layer = null;
   let currentDay = null;
   let currentHazard = 'cat';
@@ -75,31 +76,6 @@ export function createOutlookLayer(map, geo) {
       console.warn(`[outlook] ${day}/${hazard} peek failed:`, err);
       return null;
     }
-  }
-
-  // Regional summary for the idle-tour chip: only tiers whose polygons touch
-  // the ArkLaTex hull count — a High risk over Kansas is not our headline.
-  // Hatched CIG (higher-intensity) areas don't rank; they set a flag.
-  function summarize(data, hazard) {
-    const colorMap = HAZARD_MAPS[hazard] ?? {};
-    const local = new Map(); // normalized label → entry, tiers over the region
-    let sig = false;
-    for (const f of data?.features ?? []) {
-      const key = normalizeLabel(f);
-      const entry = colorMap[key];
-      if (!entry || !f.geometry) continue;
-      if (!geometriesIntersect(f.geometry, hull)) continue;
-      if (entry.isHatch) { sig = true; continue; }
-      local.set(key, entry);
-    }
-    const rank = ([k, e]) => e.order ?? parseInt(k, 10);
-    const tiers = [...local.entries()].sort((a, b) => rank(a) - rank(b));
-    const worst = tiers.length ? tiers[tiers.length - 1][1] : null;
-    return {
-      worst: worst ? { label: worst.label, color: worst.fill, order: worst.order } : null,
-      sig,
-      legend: tiers.map(([, e]) => ({ label: e.label, color: e.fill })),
-    };
   }
 
   // Fully off — for shots whose own fills would collide with the risk colors

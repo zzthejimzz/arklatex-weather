@@ -1,0 +1,157 @@
+<!doctype html>
+<!-- YouTube thumbnail, 1280×720. scripts/thumbnail.js fills the __TOKENS__
+     (fonts + art as data URIs — a setContent page has no origin to load
+     files from) and window.THUMB, then screenshots once window.__ready. -->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: 'Display'; font-style: italic; font-weight: 100 900; src: url(__MONTSERRAT__) format('truetype'); }
+  @font-face { font-family: 'Manrope'; font-weight: 800; src: url(__MANROPE__) format('woff2'); }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1280px; height: 720px; overflow: hidden; background: #04112b; }
+  body { position: relative; font-family: 'Display', sans-serif; font-style: italic; font-weight: 900; color: #fff; }
+
+  /* ── backdrop: radar-scope navy on the left, scene art fading in from the right ── */
+  .scope {
+    position: absolute; inset: 0;
+    background:
+      conic-gradient(from 200deg at 15% 42%, rgba(80,200,255,.22), transparent 22%) ,
+      repeating-radial-gradient(circle at 15% 42%, transparent 0 58px, rgba(90,190,255,.16) 59px 61px),
+      radial-gradient(circle at 15% 42%, #0e3f8a 0, #072659 38%, #04112b 75%);
+  }
+  /* Scene art is full-frame (the radar rings on its left are part of the
+     image); .scope only shows if no art loaded. The shade keeps the headline
+     side dark enough to read over bright skies. */
+  .art { position: absolute; inset: 0; background: var(--art) center / cover no-repeat; }
+  .shade { position: absolute; inset: 0; background: linear-gradient(to right, rgba(4,17,43,.72) 0, rgba(4,17,43,.45) 45%, rgba(4,17,43,0) 68%); }
+
+  /* ── top row ── */
+  .top { position: absolute; top: 26px; left: 34px; display: flex; gap: 12px; align-items: center; }
+  .chip {
+    font: 800 25px/1 'Manrope', sans-serif; letter-spacing: .04em; font-style: normal;
+    padding: 10px 18px; border-radius: 10px; white-space: nowrap;
+    background: rgba(4,17,43,.75); border: 2px solid rgba(140,200,255,.55);
+    box-shadow: 0 4px 14px rgba(0,0,0,.45);
+  }
+  .chip.badge { border: 0; box-shadow: 0 4px 14px rgba(0,0,0,.45), inset 0 -3px 0 rgba(0,0,0,.18); }
+  .live {
+    position: absolute; top: 22px; right: 26px; display: flex; align-items: center; gap: 12px;
+    background: linear-gradient(#ff3b30, #c4110a); padding: 8px 22px 8px 18px; border-radius: 12px;
+    font-size: 46px; line-height: 1; letter-spacing: .01em;
+    box-shadow: 0 6px 18px rgba(0,0,0,.5), inset 0 2px 0 rgba(255,255,255,.35);
+  }
+  .live::before { content: ''; width: 26px; height: 26px; border-radius: 50%; background: #fff; }
+
+  /* ── headline: gradient fill over a stroked, extruded copy (::before) ── */
+  .headline { position: absolute; left: 34px; top: 92px; width: 820px; height: 352px; display: flex; flex-direction: column; justify-content: center; }
+  .line { position: relative; display: inline-block; align-self: flex-start; line-height: .98; letter-spacing: -.01em; white-space: nowrap; isolation: isolate; padding-right: .08em; }
+  /* No stroke on the fill itself: the variable font's glyphs are built from
+     overlapping contours, and a stroke traces those seams inside the letters.
+     The ::before copy carries the outline; the fill covers its seams. */
+  .line .fill { background: var(--g); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .line::before {
+    content: attr(data-text); position: absolute; left: 0; top: 0; z-index: -1; color: var(--edge);
+    -webkit-text-stroke: .11em var(--edge);
+    text-shadow: 0 .03em 0 var(--edge), 0 .055em 0 var(--edge), 0 .08em 0 #020817, 0 .1em 0 #020817, 0 .12em .2em rgba(0,0,0,.65), 0 0 .35em var(--glow);
+  }
+  .l1 { --g: var(--g1); }
+  .l2 { --g: var(--g2); }
+
+  .tone-gold   { --g1: linear-gradient(#fff6a8 8%, #ffd21a 45%, #ff9a00 92%); --g2: linear-gradient(#ffffff 15%, #d9efff 55%, #7cc2ff 95%); --edge: #0a2a66; --glow: rgba(60,160,255,.55); --pill: #ff9a1f; }
+  .tone-storm  { --g1: linear-gradient(#fff6a8 8%, #ffcc1a 45%, #ff8400 92%); --g2: linear-gradient(#ffffff 15%, #d9efff 55%, #7cc2ff 95%); --edge: #0a2050; --glow: rgba(255,170,40,.45); --pill: #ff9a1f; }
+  .tone-danger { --g1: linear-gradient(#fff1a0 5%, #ff8a1a 45%, #e01400 92%); --g2: linear-gradient(#ffffff 15%, #ffe2d6 55%, #ff8f6b 95%); --edge: #3a0606; --glow: rgba(255,40,20,.6); --pill: #ff3b1f; }
+  .tone-ice    { --g1: linear-gradient(#ffffff 10%, #c4ecff 45%, #3fa8ff 92%); --g2: linear-gradient(#ffffff 15%, #e6f4ff 55%, #9cd2ff 95%); --edge: #06204a; --glow: rgba(120,210,255,.7); --pill: #5cc8ff; }
+  .tone-heat   { --g1: linear-gradient(#fff3a0 5%, #ff9d1a 45%, #f0300a 92%); --g2: linear-gradient(#ffffff 15%, #fff0d6 55%, #ffb36b 95%); --edge: #3d0d02; --glow: rgba(255,110,20,.6); --pill: #ff6a1f; }
+  .tone-calm   { --g1: linear-gradient(#ffffff 10%, #dfe7f1 50%, #9fb4cc 92%); --g2: linear-gradient(#fff6a8 8%, #ffd21a 45%, #ff9a00 92%); --edge: #0b1f45; --glow: rgba(150,190,240,.5); --pill: #ffb21f; }
+
+  /* ── details pill + brand bar ── */
+  .bar { position: absolute; left: 34px; width: 800px; height: 66px; border-radius: 16px; display: flex; align-items: center; justify-content: center; overflow: hidden; white-space: nowrap; }
+  .details { bottom: 194px; background: linear-gradient(#3a1a08, #1d0b02); border: 3px solid var(--pill); box-shadow: 0 0 18px color-mix(in srgb, var(--pill) 55%, transparent), 0 6px 14px rgba(0,0,0,.5); }
+  .details .txt { font-size: 36px; text-shadow: 0 3px 0 rgba(0,0,0,.6); }
+  .details .dot { display: inline-block; width: .42em; height: .42em; margin: 0 .5em .12em; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ffd27a, var(--pill)); vertical-align: middle; }
+  .brand { bottom: 116px; background: linear-gradient(#0c2a63, #061637); border: 3px solid #3fa8ff; box-shadow: 0 0 18px rgba(63,168,255,.5), 0 6px 14px rgba(0,0,0,.5); gap: 14px; }
+  .brand .name { font-size: 40px; text-shadow: 0 3px 0 rgba(0,0,0,.6); }
+  .brand .tag { font-size: 30px; background: linear-gradient(#ff3b30, #c4110a); padding: 4px 12px 2px; border-radius: 8px; border: 2px solid #fff; }
+  .brand .x { font-size: 44px; background: linear-gradient(#fff6a8, #ffc400); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+  /* ── icon strip ── */
+  .strip { position: absolute; left: 34px; bottom: 16px; width: 800px; height: 86px; display: flex; }
+  .strip .it { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 15px; line-height: 1.05; text-align: center; text-shadow: 0 2px 3px #000; }
+  .strip .it + .it { border-left: 2px solid rgba(255,255,255,.25); }
+  .strip svg { width: 40px; height: 40px; filter: drop-shadow(0 2px 3px rgba(0,0,0,.7)); }
+
+  /* ── temps card on the art side ── */
+  .temps {
+    position: absolute; right: 26px; bottom: 22px; display: flex; gap: 2px; border-radius: 16px; overflow: hidden;
+    box-shadow: 0 8px 22px rgba(0,0,0,.55); border: 2px solid rgba(255,255,255,.55);
+  }
+  .temps div { padding: 8px 18px 10px; text-align: center; background: rgba(4,17,43,.78); }
+  .temps small { display: block; font: 800 16px/1 'Manrope', sans-serif; letter-spacing: .12em; font-style: normal; opacity: .85; margin-bottom: 4px; }
+  .temps b { font-size: 54px; line-height: 1; }
+  .temps .hi b { color: #ffb347; }
+  .temps .lo b { color: #7cc8ff; }
+</style>
+</head>
+<body>
+  <div class="scope"></div>
+  <div class="art"></div>
+  <div class="shade"></div>
+
+  <div class="top"><div class="chip" id="when"></div></div>
+  <div class="live">LIVE</div>
+
+  <div class="headline" id="headline"></div>
+  <div class="bar details"><span class="txt" id="details"></span></div>
+  <div class="bar brand"><span class="name">ARKLATEX WEATHER</span><span class="tag">LIVE</span><span class="x">24/7</span></div>
+  <div class="strip" id="strip"></div>
+  <div class="temps" id="temps"></div>
+
+<script>window.THUMB = __DATA__;</script>
+<script>
+  const T = window.THUMB;
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  document.body.classList.add(`tone-${T.tone}`);
+  document.body.style.setProperty('--art', T.art ? `url(${T.art})` : 'none');
+
+  $('when').textContent = T.when;
+  if (T.badge) {
+    const b = document.createElement('div');
+    b.className = 'chip badge';
+    b.textContent = T.badge.text;
+    b.style.background = T.badge.bg;
+    b.style.color = T.badge.fg;
+    $('when').after(b);
+  }
+
+  $('headline').innerHTML = T.headline
+    .map((t, i) => `<span class="line l${i + 1}" data-text="${esc(t)}"><span class="fill">${esc(t)}</span></span>`).join('');
+  $('details').innerHTML = T.details.map(esc).join('<span class="dot"></span>');
+  $('strip').innerHTML = T.strip.map(s => `<div class="it" style="color:${s.color}">${s.svg}<span style="color:#fff">${s.label}</span></div>`).join('');
+  $('temps').innerHTML = (T.temps.hi != null ? `<div class="hi"><small>HIGH</small><b>${T.temps.hi}°</b></div>` : '')
+    + (T.temps.lo != null ? `<div class="lo"><small>LOW</small><b>${T.temps.lo}°</b></div>` : '');
+
+  // Shrink-to-fit: start big, step down until the text clears its box.
+  function fit(el, max, min, width) {
+    let px = max;
+    el.style.fontSize = `${px}px`;
+    while (px > min && el.getBoundingClientRect().width > width) el.style.fontSize = `${(px -= 2)}px`;
+  }
+
+  document.fonts.ready.then(() => {
+    // Two lines share the headline box; neither may outgrow ~half its height.
+    for (const el of document.querySelectorAll('.line')) fit(el, 168, 60, 800);
+    fit($('details'), 36, 20, 770);
+    // Keep the bars clear of a large headline's extrusion.
+    const hl = $('headline');
+    if (hl.scrollHeight > hl.clientHeight) for (const el of document.querySelectorAll('.line')) {
+      el.style.fontSize = `${parseFloat(el.style.fontSize) * hl.clientHeight / hl.scrollHeight}px`;
+    }
+    window.__ready = true;
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+[Unit]
+Description=ArkLaTex daily YouTube thumbnail (oneshot; scheduled by timer)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=arklatex
+EnvironmentFile=/etc/arklatex.env
+Environment=CHROMIUM_PATH=/usr/bin/chromium
+WorkingDirectory=/opt/arklatex
+# A few seconds of headless Chromium on a static page; keep it from ever
+# stealing cycles from the stream's own Chromium/ffmpeg.
+Nice=19
+CPUWeight=10
+TimeoutStartSec=300
+ExecStart=/usr/bin/node scripts/thumbnail.js --upload --out /var/lib/arklatex/thumbnail/thumbnail.jpg

@@ -177,7 +177,9 @@ export function createCityForecasts() {
   }
 
   return {
-    start() { refresh(); },
+    // Resolves once the first fetch settles — the page ignores it, the
+    // thumbnail script awaits it for a one-shot read.
+    start() { return refresh(); },
     stop() { clearTimeout(timer); },
     get: () => latest,
   };

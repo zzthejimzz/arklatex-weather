@@ -12,6 +12,7 @@ assume you're either SSH'd in or running them via `ssh arklatex-contabo '...'`.
 arklatex-serve.service     node deploy/serve.js (dist + SPC proxy :8080)
 arklatex-stream.service    deploy/stream.sh = Xvfb -> Chromium -> ffmpeg -> RTMP
 arklatex-watchdog.timer    deploy/watchdog.sh every 2 min (frozen-frame check)
+arklatex-thumbnail.timer   scripts/thumbnail.js 5:30 AM CT (daily YouTube thumbnail; thumbnail/README.md)
 ```
 
 ---

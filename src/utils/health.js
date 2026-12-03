@@ -28,8 +28,10 @@ function deadAfter(pollMs) {
 }
 
 // DevTools/soak hook: `__health()` dumps every feed's freshness — first thing
-// to check when the stream looks wrong on the VPS.
-window.__health = () => Object.fromEntries(
+// to check when the stream looks wrong on the VPS. globalThis (= window in the
+// page) so Node scripts that share the data modules (scripts/thumbnail.js) can
+// import them.
+globalThis.__health = () => Object.fromEntries(
   [...feeds].map(([name, f]) => [name, {
     ...f,
     sinceAttemptMs: Date.now() - f.lastAttempt,
