@@ -28,8 +28,12 @@ export function createPopup(root) {
     const rows = [];
     rows.push(row(icon('clock'), 'Expires', `${formatLocalTime(p.expires)} · <span class="cd">${countdown(p.expires) ?? '—'}</span>`));
 
+    // tornadoDetection is the source (RADAR INDICATED / OBSERVED) on tornado
+    // warnings, but on severe thunderstorm warnings it's the "TORNADO...POSSIBLE"
+    // tag — not a source at all.
     const detection = param(p, 'tornadoDetection');
-    if (detection) rows.push(row(icon('radar'), 'Source', titleCase(detection)));
+    if (/^possible$/i.test(detection ?? '')) rows.push(row(icon('tornado'), 'Tornado', 'Possible', true));
+    else if (detection) rows.push(row(icon('radar'), 'Source', titleCase(detection)));
 
     const threat = param(p, 'tornadoDamageThreat') ?? param(p, 'thunderstormDamageThreat') ?? param(p, 'flashFloodDamageThreat');
     if (threat) rows.push(row(icon('warning'), 'Threat', titleCase(threat), true));

@@ -1,6 +1,6 @@
 // Severity ranking for the director and banner. Higher = more urgent.
 // NWS CAP parameters (properties.parameters) carry the impact tags:
-//   tornadoDetection: RADAR INDICATED | OBSERVED
+//   tornadoDetection: RADAR INDICATED | OBSERVED (TOR) · POSSIBLE (SVR)
 //   tornadoDamageThreat: CONSIDERABLE (PDS) | CATASTROPHIC (emergency)
 //   thunderstormDamageThreat: CONSIDERABLE | DESTRUCTIVE
 
@@ -25,7 +25,7 @@ export function scoreAlert(props) {
   if (ev === 'severe thunderstorm warning') {
     if (stormThreat === 'DESTRUCTIVE') return 70;
     if (stormThreat === 'CONSIDERABLE') return 60;
-    return 50;
+    return detection === 'POSSIBLE' ? 55 : 50;
   }
   if (ev === 'flash flood warning') {
     // Only a flash flood emergency tours like a storm-scale warning. FFWs run
