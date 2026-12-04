@@ -767,6 +767,21 @@ path.warn-flash { animation: warnFlash 0.8s ease-in-out infinite; }
 .wind-chip .wind-dir .wind-arrow { width: 100%; height: 100%; }
 .wind-chip .wg { color: var(--accent-cyan); font-weight: 800; }
 
+/* Storm-fuel map: a bare shear arrow + knots over the CAPE shading — no chip
+   box, so the shading stays readable underneath. Arrow points the way the
+   shear vector does; its tint (set inline) climbs with strength. */
+.shear-mark {
+  transform: translate(-50%, -50%);
+  display: flex; flex-direction: column; align-items: center;
+  width: max-content;
+}
+.shear-mark .shear-arrow { display: inline-flex; }
+.shear-mark .shear-arrow svg { width: 100%; height: 100%; filter: drop-shadow(0 1px 1px #000); }
+.shear-mark b {
+  font-size: 13px; font-weight: 800; line-height: 1;
+  text-shadow: 0 1px 2px #000, 0 0 3px #000;
+}
+
 /* ─── 3-day city forecast panel (idle cycle) ────────────────────────── */
 /* The map snaps narrower the instant the panel starts sliding in — the
    resize reads as part of the panel motion, and the director re-frames the

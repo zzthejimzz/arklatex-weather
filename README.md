@@ -53,7 +53,12 @@ Quiet-day map modes swap in for the ambient outlook layer when there's a
 story to tell: GOES-East satellite (visible/IR/GeoColor), MRMS rainfall
 totals, river gauge stages, drought monitor, excessive rainfall outlook,
 fire weather outlook, CPC 6–10 & 8–14 day temp/precip outlooks, current
-temps/feels-like/dew-point extremes, and wind & gusts.
+temps/feels-like/dew-point extremes, and wind & gusts. On SPC Marginal+
+days, a **storm fuel** map (`src/map/instability-layer.js`) shades CAPE in
+banded fills with deep-layer shear arrows (500 mb minus 10 m wind, in kt) at
+the peak-fuel hour of that SPC day — a 16×11 HRRR/GFS grid from Open-Meteo,
+refreshed hourly (`src/data/instability.js`). Dev park mode: `?fuel` /
+`?fuel=2`.
 
 ### Director (`src/director/director.js`)
 
@@ -67,7 +72,8 @@ No warnings → tour watches (subtle flashing outline + detail card), then
 radar echo clusters found by the **precip scout** (`src/data/precip-scout.js`,
 "Tracking precipitation near <town>" — or "12 mi NW of <town>" when the echo
 isn't actually close), heat-safety tips while a heat product is active, then
-a long quiet-day rotation: SPC Day 1–3 outlooks, CPC outlooks, river gauges,
+a long quiet-day rotation: SPC Day 1–3 outlooks (each Marginal+ day 1–2
+closing with its storm-fuel map), CPC outlooks, river gauges,
 drought monitor, ERO, fire weather, satellite, rainfall totals, current
 temps / feels-like / dew-point ("muggy meter") extremes, wind & gusts, and a
 per-city panel sequence (almanac normals/records → frost & growing season →
@@ -123,6 +129,7 @@ control.
 | NOAA WPC | Excessive Rainfall Outlook (ERO) GeoJSON, Day1–5 |
 | NOAA CPC (ArcGIS MapServer) | 6–10 day & 8–14 day temperature/precipitation outlooks |
 | NOAA SWPC | Kp forecast + G-scale (aurora card) |
+| Open-Meteo forecast API (`gfs_seamless`: HRRR → GFS) | storm-fuel grid: CAPE + 10 m/500 mb winds for shear |
 | U.S. Drought Monitor | drought categories |
 | NWS/NIFC fire weather outlook | fire weather risk areas |
 | USGS/NWS river gauges | stage, flood category, forecast |

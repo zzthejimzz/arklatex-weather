@@ -41,6 +41,8 @@ import { track } from '../utils/health.js';
 import { formatInches, legendHtml } from '../map/rainfall-layer.js';
 import { metricOf, cpcDir } from '../map/cpc-layer.js';
 import { dewColor } from '../map/temps-layer.js';
+import { capeColor } from '../map/instability-layer.js';
+import { nearestPlaceLabel } from '../map/cities.js';
 import { dewLabel } from '../utils/dewpoint.js';
 import { formatDate } from '../utils/time.js';
 import { heatAlert } from '../data/heat.js';
@@ -124,7 +126,7 @@ function dwellFor(alert, base) {
   return base;
 }
 
-export function createDirector({ map, alertsLayer, outlookLayer, popup, forecastPanel, regionBounds, precipScout, radar, reportsLayer, precipFocusLayer, reportsFeed, mcdLayer, mcdFeed, tempsLayer, windLayer, obsFeed, velocityLayer, satelliteLayer, rainfallLayer, droughtLayer, droughtFeed, eroLayer, eroFeed, firewxLayer, firewxFeed, tropicalLayer, tropicalFeed, tropicalStormLayer, tropicalStormFeed, buoycamCard, buoycamFeed, riverLayer, riverFeed, cpcLayer, cpcFeed, almanacFeed, frostFeed, uvFeed, aqiFeed, pollenLayer, pollenFeed, auroraFeed, eclipseFeed, warningsYtdFeed, warningsYtdLayer }) {
+export function createDirector({ map, alertsLayer, outlookLayer, popup, forecastPanel, regionBounds, precipScout, radar, reportsLayer, precipFocusLayer, reportsFeed, mcdLayer, mcdFeed, tempsLayer, windLayer, obsFeed, velocityLayer, satelliteLayer, rainfallLayer, droughtLayer, droughtFeed, eroLayer, eroFeed, firewxLayer, firewxFeed, tropicalLayer, tropicalFeed, tropicalStormLayer, tropicalStormFeed, buoycamCard, buoycamFeed, riverLayer, riverFeed, cpcLayer, cpcFeed, almanacFeed, frostFeed, uvFeed, aqiFeed, pollenLayer, pollenFeed, auroraFeed, eclipseFeed, warningsYtdFeed, warningsYtdLayer, instabilityLayer, instabilityFeed }) {
   const chipEl = document.getElementById('outlook-chip');
   const wideBounds = regionBounds.pad(1.6); // ERO/fire weather outlook shots need the multi-state pattern
   const outlookBounds = regionBounds.pad(0.7); // convective outlook: closer than wideBounds, still shows the neighboring-state risk pattern
@@ -286,8 +288,13 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
     const hazardStops = [['torn', `${icon('tornado')} Tornado`], ['wind', `${icon('wind')} Damaging Wind`], ['hail', `${icon('hail')} Large Hail`]];
     plan.push({ type: 'outlook', day: 'day1', label: 'Day 1 Convective Outlook', dwell: busy ? 12_000 : 15_000 });
     for (const [hz, name] of hazardStops) plan.push({ type: 'outlook', day: 'day1', hazard: hz, label: `${name} Threat — Day 1`, dwell: busy ? 9_000 : 12_000 });
+    // Storm fuel (CAPE + shear) closes each day's severe set — the "why" behind
+    // the risk. Self-skips at runtime unless that day is Marginal or higher
+    // and the grid has loaded (so a lap built at boot still carries it).
+    if (instabilityFeed) plan.push({ type: 'instability', day: 1, dwell: busy ? 12_000 : 16_000 });
     plan.push({ type: 'outlook', day: 'day2', label: 'Day 2 Convective Outlook', dwell: busy ? 10_000 : 15_000 });
     for (const [hz, name] of hazardStops) plan.push({ type: 'outlook', day: 'day2', hazard: hz, label: `${name} Threat — Day 2`, dwell: busy ? 9_000 : 12_000 });
+    if (instabilityFeed) plan.push({ type: 'instability', day: 2, dwell: busy ? 12_000 : 16_000 });
     plan.push({ type: 'outlook', day: 'day3', label: 'Day 3 Convective Outlook', dwell: busy ? 10_000 : 15_000 });
     // Quiet-day depth, in "now → recent past → next 3 days → the week" order:
     // current temps, rainfall totals + the drought picture (a natural pair:
@@ -544,6 +551,7 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
     eroLayer?.hide();
     firewxLayer?.hide();
     cpcLayer?.hide();
+    instabilityLayer?.hide();
     tropicalLayer?.hide();
     tropicalStormLayer?.hide();
     buoycamCard?.hide();
@@ -818,6 +826,37 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
         if (!forecastPanel?.showMoon()) return advance();
         fly(regionBounds);
         dwellUntil = Date.now() + FLY_MS + step.dwell;
+        return;
+      }
+      case 'instability': {
+        touring = null;
+        popup.hide();
+        alertsLayer.highlight(null);
+        forecastPanel?.hide();
+        dwellUntil = Date.now() + FLY_MS + step.dwell;
+        const myShot = dwellUntil;
+        (async () => {
+          // Gate on SPC before painting (same peek-then-paint as the hazard
+          // stops): fuel without a Marginal+ risk is a non-story, and a skip
+          // must never flash the shading. The peek is a cache hit — the
+          // categorical just aired.
+          const cat = await outlookLayer.peek(`day${step.day}`, 'cat');
+          if (dwellUntil !== myShot) return;
+          const f = cat?.worst?.order >= 1 ? instabilityFeed?.frame(step.day) : null;
+          if (!f) { dwellUntil = 0; return; }
+          outlookLayer.hide(); // risk fills run the same green→red ramp
+          outlookHidden = true;
+          cleanMap();
+          const legend = instabilityLayer.show(f)
+            .map(m => `<span class="sw" style="background:${m.color}"></span>${m.label}`)
+            .join(' ');
+          const peak = f.peak.cape >= 250
+            ? `Peak: <b style="color:${capeColor(f.peak.cape)}">${f.peak.cape.toLocaleString()} J/kg</b> ${nearestPlaceLabel(f.peak.lat, f.peak.lon)}`
+            : 'Little instability over the region';
+          showChip(`${icon('lightning')} Storm Fuel — ${f.label}<span class="sub">${peak} · strongest shear <b>${f.maxShear} kt</b></span>` +
+            `<span class="sub">${legend} J/kg &nbsp;·&nbsp; arrows: wind shear (kt) &nbsp;·&nbsp; HRRR/GFS model</span>`);
+          fly(regionBounds);
+        })();
         return;
       }
       case 'temps': {

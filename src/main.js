@@ -43,6 +43,8 @@ import { addCityLabels } from './map/cities.js';
 import { createBanner } from './ui/banner.js';
 import { createPopup } from './ui/warning-popup.js';
 import { createTicker } from './ui/ticker.js';
+import { createInstabilitySource } from './data/instability.js';
+import { createInstabilityLayer } from './map/instability-layer.js';
 import { createForecastPanel } from './ui/forecast-panel.js';
 import { createCityForecasts } from './data/forecast.js';
 import { createObservationsSource } from './data/observations.js';
@@ -179,6 +181,12 @@ async function boot() {
   if (!visualTest) cpcSource.start();
   const cpcLayer = createCpcLayer(map);
 
+  // Storm fuel (CAPE + deep-layer shear) grid for the severe-ingredients map —
+  // the director only airs it on SPC Marginal+ days.
+  const instabilitySource = createInstabilitySource(geo);
+  if (!visualTest) instabilitySource.start();
+  const instabilityLayer = createInstabilityLayer(map);
+
   // Daily climate almanac: normals + records for the climate cities.
   const almanacSource = createAlmanacSource();
   if (!visualTest) almanacSource.start();
@@ -290,6 +298,7 @@ async function boot() {
     uvFeed: uvSource, aqiFeed: aqiSource,
     pollenLayer, pollenFeed: pollenSource, auroraFeed: auroraSource,
     eclipseFeed: eclipseSource, warningsYtdFeed: warningsYtdSource, warningsYtdLayer,
+    instabilityLayer, instabilityFeed: instabilitySource,
   });
 
   // The chip renders itself from the health registry on its own clock — a
@@ -399,6 +408,20 @@ async function boot() {
     map.fitBounds(regionBounds);
     outlookLayer.hide();
     satelliteLayer.show(params.get('sat') || 'ir');
+  } else if (params.has('fuel')) {
+    // Dev-only: park wide on the storm-fuel (CAPE + shear) map, ungated by
+    // SPC. ?fuel picks Day 1's peak hour; ?fuel=2 selects Day 2's.
+    const day = Number(params.get('fuel')) === 2 ? 2 : 1;
+    map.fitBounds(regionBounds);
+    const t = setInterval(() => {
+      const f = instabilitySource.frame(day);
+      if (!f) return;
+      clearInterval(t);
+      outlookLayer.hide();
+      radar.setHidden(true);
+      instabilityLayer.show(f);
+      console.log(`[fuel] day ${day} ${f.label}: peak ${f.peak.cape} J/kg, shear ${f.maxShear} kt`);
+    }, 500);
   } else if (params.has('drought')) {
     // Dev-only: park wide with the drought monitor fills once they arrive.
     map.fitBounds(regionBounds);
