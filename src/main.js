@@ -124,7 +124,6 @@ async function boot() {
   // current-temps map mode read the same feed.
   const obsSource = createObservationsSource();
   if (!visualTest) obsSource.start();
-  const ticker = createTicker(document.getElementById('ticker'), geo, obsSource, { live: !visualTest });
   const tempsLayer = createTempsLayer(map);
   const windLayer = createWindLayer(map);
 
@@ -266,6 +265,15 @@ async function boot() {
     get: () => pickTourMcds(latestMcds),
     all: () => latestMcds,
   };
+
+  // The ticker reads the feeds above — no fetches of its own.
+  const ticker = createTicker(document.getElementById('ticker'), {
+    geo,
+    feeds: {
+      obs: obsSource, forecasts, almanac: almanacSource, mcds: mcdFeed, rivers: riverSource,
+      aqi: aqiSource, uv: uvSource, pollen: pollenSource, aurora: auroraSource,
+    },
+  }, { live: !visualTest });
 
   const regionBounds = L.latLngBounds(boundsToLeaflet(geo.bbox)).pad(0.04);
   const director = createDirector({

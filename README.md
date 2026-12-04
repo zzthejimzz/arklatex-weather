@@ -88,9 +88,17 @@ Expiry countdown, detection source, damage threat, max hail/wind,
 ### Ticker (bottom)
 
 Rotates one item at a time as a static full-width line — active alerts →
-SPC Day-1 risk for the region → live city observations
-(KSHV/KTXK/KTYR/KGGG/KMLU/KLFK) → sunrise/sunset almanac → branding — with a
-brief roll-up transition every ~8 s. A brand-new alert jumps the rotation to
+SPC mesoscale discussions\* → SPC Day-1 risk for the region (and Day 2\*
+when Marginal+), with the highest local tornado/wind/hail odds and an
+"intense possible" flag for hatched areas once it's Marginal+ → river
+flooding\* → the 3-day outlook's top two story lines → live city observations
+(KSHV/KTXK/KTYR/KGGG/KMLU/KLFK) → region-wide warmest/coolest (plus wind
+chill, heat index, peak gust when notable) → air quality/pollen/UV\* →
+aurora\* → today's Shreveport normals + records → sunrise/sunset + moon
+phase → branding — with a brief roll-up transition every ~8 s. \*Only airs
+when notable (MCD over the region, Minor Flooding+, AQI 101+ / pollen
+Medium-High+ / UV 6+ before 3 PM, G4+ storm). Every page reads a feed the
+page already polls; the ticker fetches nothing itself. A brand-new alert jumps the rotation to
 its page immediately. (Replaced the continuous scroll, which juddered through
 the VPS's software-rendered 30 fps capture no matter how it was quantized.)
 
