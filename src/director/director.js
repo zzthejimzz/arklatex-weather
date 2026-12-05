@@ -134,6 +134,17 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
   // Every camera move goes through here so the radar loop can warm the
   // destination's tiles while the shot is still in the air.
   function fly(bounds, maxZoom, flyMs = FLY_MS, padding = {}) {
+    // Consecutive panel pages each re-frame the region, usually from right
+    // where the camera already sits. Leaflet still runs a flyTo to the same
+    // view as a full move (movestart/moveend), and the motion handlers treat
+    // it as a flight: the GL basemap drops roads/labels, the flight veil
+    // hides every overlay, and the radar loop freezes — a visible "map
+    // reload" on air with no camera motion at all. Skip moves that land
+    // where we already are. (_getBoundsCenterZoom is the resolver Leaflet's
+    // own fitBounds/flyToBounds use, so padding and maxZoom match exactly.)
+    const target = map._getBoundsCenterZoom(L.latLngBounds(bounds), { ...padding, ...(maxZoom ? { maxZoom } : {}) });
+    const off = map.latLngToContainerPoint(target.center).distanceTo(map.getSize().divideBy(2));
+    if (Math.abs(target.zoom - map.getZoom()) < 0.01 && off < 2) return;
     radar?.prewarm(bounds, maxZoom);
     if (flyMs <= 0) {
       // Hard cut: no zoom animation → no CSS-scaled (blurry) frames. Suppress
