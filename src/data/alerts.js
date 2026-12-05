@@ -112,6 +112,8 @@ export function enrichAlert(feature, geo) {
     id: props.id ?? feature.id,
     props,
     geometry,
+    // Zone-based products (no storm polygon) outline whole counties/zones.
+    zoneBased: !feature.geometry && !!geometry,
     bounds,
     style: styleForEvent(props.event),
     score: scoreAlert(props),

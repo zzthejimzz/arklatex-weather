@@ -23,8 +23,15 @@ export function createAlertsLayer(map) {
   // disproportionately heavy pulled back past its normal viewing zoom — thin
   // it below zoom 8 the same way, so the ramp shrinks below 8, holds flat
   // 8-9, then grows again above 9 via zoomBoost.
-  function baseWeight(highlighted) {
-    return (highlighted ? 8 : 6) * zoomThin(map) + zoomBoost();
+  // Zone-based alerts (fog/wind/heat advisories, winter warnings…) trace
+  // whole county outlines, which read as heavy borders at storm-polygon
+  // weight — they get a lighter line and casing; storm polygons stay bold.
+  function baseWeight(highlighted, zoneBased = false) {
+    const w = zoneBased ? (highlighted ? 4 : 3) : (highlighted ? 8 : 6);
+    return w * zoomThin(map) + zoomBoost();
+  }
+  function casingPad(zoneBased) {
+    return zoneBased ? 2 : 3.5;
   }
 
   // Watch boxes (tornado/severe t-storm/flood watch parallelograms) are big
@@ -67,7 +74,7 @@ export function createAlertsLayer(map) {
     const dash = stripeDash(stripe, highlighted);
     return {
       color: alert.style.color,
-      weight: watch ? watchWeight() : baseWeight(highlighted),
+      weight: watch ? watchWeight() : baseWeight(highlighted, alert.zoneBased),
       opacity: 1,
       dashArray: dash ? dash.dashArray : watch ? '10 8' : null,
       dashOffset: dash ? dash.dashOffset : null,
@@ -80,7 +87,7 @@ export function createAlertsLayer(map) {
   function casingStyle(alert, highlighted) {
     return {
       color: '#000000',
-      weight: baseWeight(highlighted) + 3.5,
+      weight: baseWeight(highlighted, alert.zoneBased) + casingPad(alert.zoneBased),
       opacity: 0.85,
       fill: false,
     };
