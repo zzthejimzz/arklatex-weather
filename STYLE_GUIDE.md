@@ -114,17 +114,22 @@ naming note.
 
 ```css
 :root {
-  /* Surfaces */
-  --bg-base:      #080c14;
-  --bg-card:      #0f1623;
-  --bg-elevated:  #161d2e;
-  --border:       #1e2a3d;
-  --border-light: rgba(30, 42, 61, 0.5);
+  /* Surfaces — neutral near-black (2026-12: replaced the original navy) */
+  --bg-base:      #0a0a0a;
+  --bg-card:      #111111;
+  --bg-elevated:  #1c1c1c;
+  --bg-chrome-hi: #141414;  /* banner / ticker / forecast-panel gradient ends */
+  --bg-chrome-lo: #0b0b0b;
+  --bg-inset:     #060606;  /* recessed wells (buoy-cam frames) */
+  --border:       #2a2a2a;  /* chrome dividers, chips inside chrome */
+  --border-card:  rgba(255, 255, 255, 0.2); /* hairline on cards floating over the map */
+  --border-light: rgba(255, 255, 255, 0.08);
+  --map-ink:      #0a0a0a;  /* dark outlines drawn on the map */
 
   /* Text */
-  --text-primary: #f0f4ff;
-  --text-muted:   #6b7fa3;
-  --text-faint:   #3d4f6b;
+  --text-primary: #f2f2f2;
+  --text-muted:   #8f8f8f;
+  --text-faint:   #4f4f4f;
 
   /* Accents (severity + brand) */
   --accent-blue:   #3b82f6;
@@ -151,6 +156,16 @@ naming note.
   --icon-size-xl: 84px;     /* moon-hero icon */
 }
 ```
+
+**Surfaces are always tokens.** Never type a surface or border color into a rule — a
+translucent card over the map is `color-mix(in srgb, var(--bg-card) 92%, transparent)`, not an
+`rgba()` literal. Swapping the whole surface palette should stay a `:root`-only edit.
+
+**Why near-black, not `#000`:** the stream encode (limited-range YUV) and many viewer displays
+crush the bottom of the range, so layers a few RGB levels apart merge into one flat black. Keep
+base → card → elevated at least ~8 levels apart, and give cards that float over the map the
+`--border-card` hairline — on neutral black, luminance is the only separation from the grey
+basemap.
 
 No light-mode variant exists or is needed — this theme is never toggled, it's a fixed broadcast
 look. Don't add `prefers-color-scheme` handling anywhere in this app.
@@ -290,7 +305,7 @@ follow — don't invent a new severity color without checking this table first.
 | Flood / water, green | `#22c55e`–`#2ecc55` | `--accent-green` | FFW, flood warning/advisory, `tone-green` |
 | Info / cyan | `#22d3ee` | `--accent-cyan` | MCD, hail LSR, gradient accents, unrecognized-alert fallback |
 | Winter / cold / ice, blue-purple | `#3b82f6`, `#c86bfa`, `#b57edc` | `--accent-blue`, `--accent-purple` | Ice storm, winter storm, freeze/frost/cold |
-| Neutral / muted | `#6b7fa3` / `#3d4f6b` | `--text-muted` / `--text-faint` | Quiet-day states, secondary metadata, "even" almanac pill |
+| Neutral / muted | `#8f8f8f` / `#4f4f4f` | `--text-muted` / `--text-faint` | Quiet-day states, secondary metadata, "even" almanac pill |
 | River gauge stages (ordered, low→high) | gold → orange → red → magenta | n/a (per-stage, see below) | `river-gauge-layer.js` |
 
 River gauge stage colors (already defined, kept as-is):
@@ -839,8 +854,8 @@ visual weight of `warnFlash`-tier alerts elsewhere in the app)*
 ```html
 <svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
   <path d="M12 3c-3 4-5.5 7.5-5.5 10.5a5.5 5.5 0 0 0 11 0C17.5 10.5 15 7 12 3Z" fill-opacity="0.85"/>
-  <path d="M12 9v3.2" stroke="var(--bg-base, #080c14)" stroke-width="1.6" stroke-linecap="round"/>
-  <circle cx="12" cy="15" r="0.9" fill="var(--bg-base, #080c14)" stroke="none"/>
+  <path d="M12 9v3.2" stroke="var(--bg-base, #0a0a0a)" stroke-width="1.6" stroke-linecap="round"/>
+  <circle cx="12" cy="15" r="0.9" fill="var(--bg-base, #0a0a0a)" stroke="none"/>
 </svg>
 ```
 

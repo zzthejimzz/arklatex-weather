@@ -120,6 +120,7 @@ export function createWarningsYtdLayer(map, zones) {
     group.clearLayers();
     const counts = data?.counties ?? {};
     const [lo, hi] = ytdRange(counts);
+    const ink = getComputedStyle(document.documentElement).getPropertyValue('--map-ink').trim();
     const features = Object.entries(zones)
       .filter(([, z]) => z.geometry)
       .map(([ugc, z]) => ({ type: 'Feature', properties: { ugc, count: counts[ugc] ?? 0 }, geometry: z.geometry }));
@@ -130,7 +131,7 @@ export function createWarningsYtdLayer(map, zones) {
       style: f => {
         const fill = ytdStyle(f.properties.count, lo, hi);
         return fill
-          ? { color: '#0b1220', weight: 0.8, opacity: 0.5, fillColor: fill.color, fillOpacity: fill.opacity }
+          ? { color: ink, weight: 0.8, opacity: 0.5, fillColor: fill.color, fillOpacity: fill.opacity }
           : { stroke: false, fill: false }; // outside the CWA (or genuinely unwarned)
       },
     }));

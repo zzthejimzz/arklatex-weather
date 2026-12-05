@@ -37,7 +37,7 @@ function shearColor(kt) {
 // Every Nth grid point gets an arrow — the full grid would be a hedge.
 const ARROW_STEP_COL = 3;
 const ARROW_STEP_ROW = 2;
-const ARROW = '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M12 2 18 12h-4v10h-4V12H6Z" fill="currentColor" stroke="#0b1220" stroke-width="1.2" stroke-linejoin="round"/></svg>';
+const ARROW = '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M12 2 18 12h-4v10h-4V12H6Z" fill="currentColor" style="stroke: var(--map-ink)" stroke-width="1.2" stroke-linejoin="round"/></svg>';
 
 const CANVAS_W = 640;
 const CANVAS_H = 480;
