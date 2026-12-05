@@ -527,13 +527,15 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
   // `interval` stops — but never inside a protected run: the convective-outlook
   // progression stays contiguous and a track shot is never split from its
   // satellite, so an insert point inside such a run is nudged to the next clean
-  // boundary.
+  // boundary. The storm-fuel stops sit inside the convective block, so they
+  // count as part of it.
   function weaveThrough(plan, unit, interval) {
+    const convective = s => s?.type === 'outlook' || s?.type === 'instability';
     const firstOutlook = plan.findIndex(s => s.type === 'outlook');
     let i = firstOutlook >= 1 ? firstOutlook : 2;
     while (i < plan.length) {
       while (i < plan.length &&
-        ((plan[i - 1]?.type === 'outlook' && plan[i]?.type === 'outlook') ||
+        ((convective(plan[i - 1]) && convective(plan[i])) ||
          (plan[i - 1]?.type === 'tropical-storm' && plan[i]?.type === 'storm-sat') ||
          (plan[i - 1]?.type === 'storm-sat' && plan[i]?.type === 'buoycam'))) {
         i++;
