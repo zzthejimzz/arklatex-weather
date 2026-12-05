@@ -10,29 +10,29 @@
   @font-face { font-family: 'Manrope'; font-weight: 800; src: url(__MANROPE__) format('woff2'); }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { width: 1280px; height: 720px; overflow: hidden; background: #04112b; }
+  html, body { width: 1280px; height: 720px; overflow: hidden; background: #0a0a0a; }
   body { position: relative; font-family: 'Display', sans-serif; font-style: italic; font-weight: 900; color: #fff; }
 
-  /* ── backdrop: radar-scope navy on the left, scene art fading in from the right ── */
+  /* ── backdrop: dark radar scope on the left, scene art fading in from the right ── */
   .scope {
     position: absolute; inset: 0;
     background:
       conic-gradient(from 200deg at 15% 42%, rgba(80,200,255,.22), transparent 22%) ,
       repeating-radial-gradient(circle at 15% 42%, transparent 0 58px, rgba(90,190,255,.16) 59px 61px),
-      radial-gradient(circle at 15% 42%, #0e3f8a 0, #072659 38%, #04112b 75%);
+      radial-gradient(circle at 15% 42%, #262626 0, #141414 38%, #0a0a0a 75%);
   }
   /* Scene art is full-frame (the radar rings on its left are part of the
      image); .scope only shows if no art loaded. The shade keeps the headline
      side dark enough to read over bright skies. */
   .art { position: absolute; inset: 0; background: var(--art) center / cover no-repeat; }
-  .shade { position: absolute; inset: 0; background: linear-gradient(to right, rgba(4,17,43,.72) 0, rgba(4,17,43,.45) 45%, rgba(4,17,43,0) 68%); }
+  .shade { position: absolute; inset: 0; background: linear-gradient(to right, rgba(10,10,10,.72) 0, rgba(10,10,10,.45) 45%, rgba(10,10,10,0) 68%); }
 
   /* ── top row ── */
   .top { position: absolute; top: 26px; left: 34px; display: flex; gap: 12px; align-items: center; }
   .chip {
     font: 800 25px/1 'Manrope', sans-serif; letter-spacing: .04em; font-style: normal;
     padding: 10px 18px; border-radius: 10px; white-space: nowrap;
-    background: rgba(4,17,43,.75); border: 2px solid rgba(140,200,255,.55);
+    background: rgba(10,10,10,.75); border: 2px solid rgba(255,255,255,.45);
     box-shadow: 0 4px 14px rgba(0,0,0,.45);
   }
   .chip.badge { border: 0; box-shadow: 0 4px 14px rgba(0,0,0,.45), inset 0 -3px 0 rgba(0,0,0,.18); }
@@ -54,24 +54,24 @@
   .line::before {
     content: attr(data-text); position: absolute; left: 0; top: 0; z-index: -1; color: var(--edge);
     -webkit-text-stroke: .11em var(--edge);
-    text-shadow: 0 .03em 0 var(--edge), 0 .055em 0 var(--edge), 0 .08em 0 #020817, 0 .1em 0 #020817, 0 .12em .2em rgba(0,0,0,.65), 0 0 .35em var(--glow);
+    text-shadow: 0 .03em 0 var(--edge), 0 .055em 0 var(--edge), 0 .08em 0 #000, 0 .1em 0 #000, 0 .12em .2em rgba(0,0,0,.65), 0 0 .35em var(--glow);
   }
   .l1 { --g: var(--g1); }
   .l2 { --g: var(--g2); }
 
-  .tone-gold   { --g1: linear-gradient(#fff6a8 8%, #ffd21a 45%, #ff9a00 92%); --g2: linear-gradient(#ffffff 15%, #d9efff 55%, #7cc2ff 95%); --edge: #0a2a66; --glow: rgba(60,160,255,.55); --pill: #ff9a1f; }
-  .tone-storm  { --g1: linear-gradient(#fff6a8 8%, #ffcc1a 45%, #ff8400 92%); --g2: linear-gradient(#ffffff 15%, #d9efff 55%, #7cc2ff 95%); --edge: #0a2050; --glow: rgba(255,170,40,.45); --pill: #ff9a1f; }
+  .tone-gold   { --g1: linear-gradient(#fff6a8 8%, #ffd21a 45%, #ff9a00 92%); --g2: linear-gradient(#ffffff 15%, #d9efff 55%, #7cc2ff 95%); --edge: #0a0a0a; --glow: rgba(60,160,255,.55); --pill: #ff9a1f; }
+  .tone-storm  { --g1: linear-gradient(#fff6a8 8%, #ffcc1a 45%, #ff8400 92%); --g2: linear-gradient(#ffffff 15%, #d9efff 55%, #7cc2ff 95%); --edge: #0a0a0a; --glow: rgba(255,170,40,.45); --pill: #ff9a1f; }
   .tone-danger { --g1: linear-gradient(#fff1a0 5%, #ff8a1a 45%, #e01400 92%); --g2: linear-gradient(#ffffff 15%, #ffe2d6 55%, #ff8f6b 95%); --edge: #3a0606; --glow: rgba(255,40,20,.6); --pill: #ff3b1f; }
-  .tone-ice    { --g1: linear-gradient(#ffffff 10%, #c4ecff 45%, #3fa8ff 92%); --g2: linear-gradient(#ffffff 15%, #e6f4ff 55%, #9cd2ff 95%); --edge: #06204a; --glow: rgba(120,210,255,.7); --pill: #5cc8ff; }
+  .tone-ice    { --g1: linear-gradient(#ffffff 10%, #c4ecff 45%, #3fa8ff 92%); --g2: linear-gradient(#ffffff 15%, #e6f4ff 55%, #9cd2ff 95%); --edge: #0a0a0a; --glow: rgba(120,210,255,.7); --pill: #5cc8ff; }
   .tone-heat   { --g1: linear-gradient(#fff3a0 5%, #ff9d1a 45%, #f0300a 92%); --g2: linear-gradient(#ffffff 15%, #fff0d6 55%, #ffb36b 95%); --edge: #3d0d02; --glow: rgba(255,110,20,.6); --pill: #ff6a1f; }
-  .tone-calm   { --g1: linear-gradient(#ffffff 10%, #dfe7f1 50%, #9fb4cc 92%); --g2: linear-gradient(#fff6a8 8%, #ffd21a 45%, #ff9a00 92%); --edge: #0b1f45; --glow: rgba(150,190,240,.5); --pill: #ffb21f; }
+  .tone-calm   { --g1: linear-gradient(#ffffff 10%, #dfe7f1 50%, #9fb4cc 92%); --g2: linear-gradient(#fff6a8 8%, #ffd21a 45%, #ff9a00 92%); --edge: #0a0a0a; --glow: rgba(150,190,240,.5); --pill: #ffb21f; }
 
   /* ── details pill + brand bar ── */
   .bar { position: absolute; left: 34px; width: 800px; height: 66px; border-radius: 16px; display: flex; align-items: center; justify-content: center; overflow: hidden; white-space: nowrap; }
   .details { bottom: 194px; background: linear-gradient(#3a1a08, #1d0b02); border: 3px solid var(--pill); box-shadow: 0 0 18px color-mix(in srgb, var(--pill) 55%, transparent), 0 6px 14px rgba(0,0,0,.5); }
   .details .txt { font-size: 36px; text-shadow: 0 3px 0 rgba(0,0,0,.6); }
   .details .dot { display: inline-block; width: .42em; height: .42em; margin: 0 .5em .12em; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ffd27a, var(--pill)); vertical-align: middle; }
-  .brand { bottom: 116px; background: linear-gradient(#0c2a63, #061637); border: 3px solid #3fa8ff; box-shadow: 0 0 18px rgba(63,168,255,.5), 0 6px 14px rgba(0,0,0,.5); gap: 14px; }
+  .brand { bottom: 116px; background: linear-gradient(#1c1c1c, #0b0b0b); border: 3px solid #3fa8ff; box-shadow: 0 0 18px rgba(63,168,255,.5), 0 6px 14px rgba(0,0,0,.5); gap: 14px; }
   .brand .name { font-size: 40px; text-shadow: 0 3px 0 rgba(0,0,0,.6); }
   .brand .tag { font-size: 30px; background: linear-gradient(#ff3b30, #c4110a); padding: 4px 12px 2px; border-radius: 8px; border: 2px solid #fff; }
   .brand .x { font-size: 44px; background: linear-gradient(#fff6a8, #ffc400); -webkit-background-clip: text; background-clip: text; color: transparent; }
@@ -87,7 +87,7 @@
     position: absolute; right: 26px; bottom: 22px; display: flex; gap: 2px; border-radius: 16px; overflow: hidden;
     box-shadow: 0 8px 22px rgba(0,0,0,.55); border: 2px solid rgba(255,255,255,.55);
   }
-  .temps div { padding: 8px 18px 10px; text-align: center; background: rgba(4,17,43,.78); }
+  .temps div { padding: 8px 18px 10px; text-align: center; background: rgba(10,10,10,.78); }
   .temps small { display: block; font: 800 16px/1 'Manrope', sans-serif; letter-spacing: .12em; font-style: normal; opacity: .85; margin-bottom: 4px; }
   .temps b { font-size: 54px; line-height: 1; }
   .temps .hi b { color: #ffb347; }
