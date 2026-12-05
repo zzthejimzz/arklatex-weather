@@ -10,7 +10,8 @@
 //
 // Pane stack (bottom → top):
 //   tilePane 200      vector base, grey (fallback: CARTO dark, grey-filtered)
-//   overlayPane 400   SPC outlook fills, drought monitor fills (drought mode)
+//   overlayPane 400   drought / ERO / CPC / fire-weather fills (their own shots)
+//   outlook 400       SPC outlook fills (own pane: group opacity, after overlayPane)
 //   satellite 440     GOES vis/IR/WV imagery (satellite map mode only)
 //   radar 450         NEXRAD loop frames (normal blend over the grey base)
 //   rainfall 451      MRMS precip totals (rainfall map mode only)

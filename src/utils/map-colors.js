@@ -1,44 +1,47 @@
-// Fills are drawn solid (high opacity) over the grey basemap, with state lines
-// and city labels rendered in panes above them — same layering as SPC/Pivotal maps.
+// Official SPC fill/stroke pairs — the `fill`/`stroke` properties SPC ships in
+// its own outlook GeoJSON (MDT/HIGH read from an archived High-risk day).
+// Fills are opaque here; outlook-layer.js fades the whole pane as one group so
+// nested tiers keep these exact colors instead of mixing where they stack.
+// State lines and city labels render in panes above — same layering as SPC/Pivotal maps.
 export const CATEGORICAL = {
-  TSTM: { fill: '#c1e9c1', fillOpacity: 0.70, color: '#3d9b3d', weight: 1.5, label: 'General Thunder', order: 0 },
-  MRGL: { fill: '#66a366', fillOpacity: 0.75, color: '#2d7a2d', weight: 1.5, label: 'Marginal',         order: 1 },
-  SLGT: { fill: '#f5f57a', fillOpacity: 0.75, color: '#c8c820', weight: 1.5, label: 'Slight',           order: 2 },
-  ENH:  { fill: '#f5a623', fillOpacity: 0.78, color: '#c97d0a', weight: 2,   label: 'Enhanced',         order: 3 },
-  MDT:  { fill: '#e83c00', fillOpacity: 0.80, color: '#b32d00', weight: 2,   label: 'Moderate',         order: 4 },
-  HIGH: { fill: '#ff00ff', fillOpacity: 0.80, color: '#cc00cc', weight: 2,   label: 'High',             order: 5 },
+  TSTM: { fill: '#C1E9C1', color: '#55BB55', weight: 2.5, label: 'General Thunder', order: 0 },
+  MRGL: { fill: '#66A366', color: '#005500', weight: 2.5, label: 'Marginal',         order: 1 },
+  SLGT: { fill: '#FFE066', color: '#DDAA00', weight: 2.5, label: 'Slight',           order: 2 },
+  ENH:  { fill: '#FFA366', color: '#FF6600', weight: 2.5, label: 'Enhanced',         order: 3 },
+  MDT:  { fill: '#E06666', color: '#CC0000', weight: 2.5, label: 'Moderate',         order: 4 },
+  HIGH: { fill: '#EE99EE', color: '#CC00CC', weight: 2.5, label: 'High',             order: 5 },
 };
 
 // Official SPC probability colors — sourced from NOAA MapServer renderer (mapservices.weather.noaa.gov)
 // Conditional Intensity Group (CIGn) tiers replace the legacy SIGN hatch; LABEL values are "CIG1"/"CIG2"/"CIG3".
-const CIG1 = { fill: 'url(#cig1-hatch)', fillOpacity: 1, color: '#000000', weight: 1.5, label: 'Intensity 1', isHatch: true };
-const CIG2 = { fill: 'url(#cig2-hatch)', fillOpacity: 1, color: '#000000', weight: 1.5, label: 'Intensity 2', isHatch: true };
-const CIG3 = { fill: 'url(#cig3-hatch)', fillOpacity: 1, color: '#000000', weight: 1.5, label: 'Intensity 3', isHatch: true };
+const CIG1 = { fill: 'url(#cig1-hatch)', color: '#000000', weight: 1.5, label: 'Intensity 1', isHatch: true };
+const CIG2 = { fill: 'url(#cig2-hatch)', color: '#000000', weight: 1.5, label: 'Intensity 2', isHatch: true };
+const CIG3 = { fill: 'url(#cig3-hatch)', color: '#000000', weight: 1.5, label: 'Intensity 3', isHatch: true };
 
 export const TORNADO = {
-  '2':  { fill: '#79BA7A', fillOpacity: 0.70, color: '#1A731D', weight: 1.5, label: '2%' },
-  '5':  { fill: '#BD998A', fillOpacity: 0.70, color: '#7F3F27', weight: 1.5, label: '5%' },
-  '10': { fill: '#FFE481', fillOpacity: 0.72, color: '#FD8A2B', weight: 1.5, label: '10%' },
-  '15': { fill: '#FF8080', fillOpacity: 0.75, color: '#FF0000', weight: 2,   label: '15%' },
-  '30': { fill: '#FF80FF', fillOpacity: 0.75, color: '#FF00FF', weight: 2,   label: '30%' },
-  '45': { fill: '#C896F7', fillOpacity: 0.78, color: '#912CEE', weight: 2,   label: '45%' },
-  '60': { fill: '#104E8B', fillOpacity: 0.80, color: '#083358', weight: 2,   label: '60%' },
+  '2':  { fill: '#79BA7A', color: '#1A731D', weight: 2.5, label: '2%' },
+  '5':  { fill: '#BD998A', color: '#7F3F27', weight: 2.5, label: '5%' },
+  '10': { fill: '#FFE481', color: '#FD8A2B', weight: 2.5, label: '10%' },
+  '15': { fill: '#FF8080', color: '#FF0000', weight: 2.5, label: '15%' },
+  '30': { fill: '#FF80FF', color: '#FF00FF', weight: 2.5, label: '30%' },
+  '45': { fill: '#C896F7', color: '#912CEE', weight: 2.5, label: '45%' },
+  '60': { fill: '#104E8B', color: '#083358', weight: 2.5, label: '60%' },
   CIG1, CIG2, CIG3,
 };
 
 // Shared 5–60% color ramp used by both hail and wind (NOAA MapServer values)
 const HAIL_WIND_RAMP = {
-  '5':  { fill: '#C5A392', fillOpacity: 0.70, color: '#8B4726', weight: 1.5, label: '5%' },
-  '15': { fill: '#FFEB7F', fillOpacity: 0.72, color: '#FF9600', weight: 1.5, label: '15%' },
-  '30': { fill: '#FF7F7F', fillOpacity: 0.75, color: '#FF0000', weight: 2,   label: '30%' },
-  '45': { fill: '#FF7FFF', fillOpacity: 0.75, color: '#FF00FF', weight: 2,   label: '45%' },
-  '60': { fill: '#C895F6', fillOpacity: 0.78, color: '#912CEE', weight: 2,   label: '60%' },
+  '5':  { fill: '#C5A392', color: '#8B4726', weight: 2.5, label: '5%' },
+  '15': { fill: '#FFEB7F', color: '#FF9600', weight: 2.5, label: '15%' },
+  '30': { fill: '#FF7F7F', color: '#FF0000', weight: 2.5, label: '30%' },
+  '45': { fill: '#FF7FFF', color: '#FF00FF', weight: 2.5, label: '45%' },
+  '60': { fill: '#C895F6', color: '#912CEE', weight: 2.5, label: '60%' },
 };
 
 export const WIND = {
   ...HAIL_WIND_RAMP,
-  '75': { fill: '#5C85D6', fillOpacity: 0.80, color: '#2952A3', weight: 2, label: '75%' },
-  '90': { fill: '#1AFFFF', fillOpacity: 0.80, color: '#00CCCC', weight: 2, label: '90%' },
+  '75': { fill: '#5C85D6', color: '#2952A3', weight: 2.5, label: '75%' },
+  '90': { fill: '#1AFFFF', color: '#00CCCC', weight: 2.5, label: '90%' },
   CIG1, CIG2, CIG3,
 };
 
@@ -75,7 +78,7 @@ export function styleForFeature(hazard, feature) {
 
   return {
     fillColor:   entry.fill,
-    fillOpacity: entry.fillOpacity,
+    fillOpacity: 1,
     color:       entry.color,
     weight:      entry.weight ?? 1,
     dashArray:   entry.dashArray ?? null,

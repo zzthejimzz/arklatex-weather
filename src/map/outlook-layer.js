@@ -1,5 +1,5 @@
 // SPC outlook overlay (categorical + Day 1/2 tornado/wind/hail probabilities).
-// Sits in overlayPane (z 400) below the radar pane so echoes read on top of
+// Sits in its own "outlook" pane (z 400) below the radar pane so echoes read on top of
 // the risk fills. Day 1 categorical stays on at low opacity as ambient
 // context, except General Thunder (TSTM), whose green can be mistaken for
 // radar echoes; the idle tour re-shows days 1–3 (and the Day 1/2 hazard
@@ -9,11 +9,21 @@ import { fetchOutlook } from '../utils/spc-api.js';
 import { styleForFeature, normalizeLabel } from '../utils/map-colors.js';
 import { summarizeOutlook } from '../utils/outlook-summary.js';
 
-const AMBIENT_OPACITY = 0.22;
-const EMPHASIZED_OPACITY = 0.5;
+// Opacity of the whole outlook pane. Features paint opaque inside it, so
+// nested tiers (MRGL under SLGT under ENH…) keep SPC's exact colors and only
+// the finished stack blends with the basemap.
+const AMBIENT_OPACITY = 0.25;
+const EMPHASIZED_OPACITY = 0.85;
 const REFRESH_MS = 15 * 60 * 1000;
 
 export function createOutlookLayer(map, geo) {
+  // Same slot as overlayPane (under radar at 450), but its own element so
+  // the opacity applies to the group rather than to each polygon.
+  map.createPane('outlook');
+  const pane = map.getPane('outlook');
+  pane.style.zIndex = 400;
+  pane.style.pointerEvents = 'none';
+
   const hull = { type: 'Polygon', coordinates: [geo.hull] };
   const summarize = (data, hazard) => summarizeOutlook(data, hazard, hull);
   let layer = null;
@@ -43,20 +53,18 @@ export function createOutlookLayer(map, geo) {
     if (myGen !== gen) return null;
 
     const next = L.geoJSON(data, {
+      pane: 'outlook',
       interactive: false,
       filter: f => emphasize || hazard !== 'cat' || normalizeLabel(f) !== 'TSTM',
+      // Ambient keeps hairline edges; on air each tier gets its full SPC outline.
       style: f => {
         const s = styleForFeature(hazard, f);
-        return {
-          ...s,
-          fillOpacity: emphasize ? Math.min(s.fillOpacity, EMPHASIZED_OPACITY) : AMBIENT_OPACITY,
-          weight: 1,
-          opacity: emphasize ? 1 : 0.5,
-        };
+        return emphasize ? s : { ...s, weight: 1 };
       },
     });
 
     if (layer) layer.remove();
+    pane.style.opacity = emphasize ? EMPHASIZED_OPACITY : AMBIENT_OPACITY;
     layer = next.addTo(map);
     currentDay = day;
     currentHazard = hazard;
