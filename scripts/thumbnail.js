@@ -132,6 +132,9 @@ async function gatherFacts(dayArg, partArg) {
     ero,
     alerts: [...new Set(alerts)],
     col,
+    // The window through 6 AM (SPC's Day 1 end): whether storms are still in
+    // the forecast once a morning line has already come through.
+    ahead: regionWindow(cities, a, ctTime(date, 30)) ?? col,
     tonightLo: tonightLows(cities, date),
     temps: tempsCard(cities, date, part, now),
   };

@@ -76,7 +76,7 @@ file can't be read, the script uses `default.jpg` instead.
 
 | File | Used for | Falls back to |
 |---|---|---|
-| `severe` | SPC Marginal+, severe watches | storms → rain |
+| `severe` | SPC Enhanced+, severe watches, or Marginal/Slight while NWS still has storms before 6 AM | storms → rain |
 | `storms` | thunderstorms likely | rain |
 | `rain` | rainy day | cloudy |
 | `flood` | WPC Slight+ / flood watch | rain → storms |

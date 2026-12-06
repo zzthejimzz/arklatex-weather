@@ -10,6 +10,8 @@
 //   alerts: [event names in effect during the window],
 //   col:  regionWindow() for the window (hi/lo ranges, precip, qpf, snow,
 //         ice, gust, short, thunder, severe, clearing/arriving hour),
+//   ahead: regionWindow() from the window's start through 6 AM (falls back
+//         to col for older sidecars),
 //   tonightLo: tonight's lows as a range (the freeze rule),
 //   temps: the temps card, [{ label, value, kind: 'hi' | 'lo' }],
 // }
@@ -74,17 +76,24 @@ function rainDetails(facts) {
 
 const RULES = [
   // ── Severe storms: SPC Marginal+ over the region, a severe watch, or the
-  // NWS text's own "could be severe" when SPC has nothing local.
+  // NWS text's own "could be severe" when SPC has nothing local. SPC's Day 1
+  // covers the whole day, so after a morning line has cleared a Marginal or
+  // Slight still clips the region: those count only while NWS still has
+  // thunder (or severe wording) somewhere between now and 6 AM. Enhanced+
+  // always counts.
   facts => {
     const { spc, alerts, col, ero } = facts;
+    const ahead = facts.ahead ?? col;
     const order = spc.cat?.worst?.order ?? 0;
     const watch = has(alerts, /tornado watch|severe thunderstorm watch/i);
-    if (order < 1 && !watch && !col.severe) return null;
+    const spcLive = order >= 3 || (order >= 1 && (ahead.thunder || ahead.severe));
+    if (!spcLive && !watch && !col.severe) return null;
     const hazards = severeHazards(spc);
     if (ero >= 2 && hazards.length < 3) hazards.push('FLOODING RAIN');
     const tier = order >= 1 ? SPC_BY_ORDER[order] : null;
-    // A quiet morning ahead of afternoon storms says when; so does the night.
-    const when = facts.part === 'am' && !col.thunder ? 'LATER TODAY' : facts.part === 'night' ? 'TONIGHT' : null;
+    // A quiet window ahead of later storms says when; so does the night.
+    const when = facts.part === 'am' && !col.thunder ? 'LATER TODAY'
+      : facts.part === 'night' || (facts.part === 'pm' && !watch && !col.thunder && !col.severe && ahead.thunder) ? 'TONIGHT' : null;
     const kind = order >= 2 || watch ? 'SEVERE STORMS' : 'STRONG STORMS';
     return {
       key: 'severe',
