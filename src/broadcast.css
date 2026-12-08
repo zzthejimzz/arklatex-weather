@@ -1284,6 +1284,44 @@ path.warn-flash { animation: warnFlash 0.8s ease-in-out infinite; }
 }
 #outlook-chip .sub .sw:first-child { margin-left: 0; }
 
+/* Centered map callout: a statement about the whole frame that would get
+   lost in the corner chip — today "no severe risk" on an empty convective
+   outlook. Centered on the map area (the camera centers the region there). */
+#map-callout {
+  position: absolute; left: 50%; z-index: 900;
+  top: calc(var(--banner-h) + (1080px - var(--banner-h) - var(--ticker-h)) / 2);
+  transform: translate(-50%, -50%);
+  background: var(--bg-card); /* solid: a color-mix alpha let the labels ghost through on air */
+  border: 1px solid var(--border-card);
+  border-radius: 18px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+  padding: 30px 44px 32px;
+  text-align: center;
+  display: none;
+}
+#map-callout.open { display: block; animation: calloutIn 0.4s ease; }
+@keyframes calloutIn {
+  from { opacity: 0; transform: translate(-50%, calc(-50% + 14px)); }
+  to   { opacity: 1; transform: translate(-50%, -50%); }
+}
+#map-callout .mc-icon { color: var(--accent-green); }
+#map-callout .mc-icon .icon { width: 56px; height: 56px; }
+#map-callout .mc-title { margin-top: 8px; font-size: 46px; font-weight: 800; letter-spacing: -0.01em; }
+#map-callout .mc-sub { margin-top: 4px; font-size: 21px; font-weight: 500; color: var(--text-muted); }
+#map-callout .mc-days { display: flex; gap: 12px; justify-content: center; margin-top: 22px; }
+#map-callout .mc-day {
+  min-width: 150px; padding: 12px 18px 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-light);
+  border-top: 3px solid var(--accent-green);
+  border-radius: 12px;
+}
+#map-callout .mc-day b { display: block; font-family: var(--font-mono); font-size: 15px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-muted); }
+#map-callout .mc-day span { display: block; margin-top: 4px; font-size: 24px; font-weight: 700; }
+#map-callout .mc-day.tstm { border-top-color: #55BB55; }
+#map-callout .mc-day.tstm span { color: #C1E9C1; }
+#map-callout .mc-note { margin-top: 10px; font-size: 19px; font-weight: 600; color: #C1E9C1; }
+
 /* Rainfall chip legend: continuous ramp bar + inch anchor labels */
 #outlook-chip .rain-legend { display: block; margin-top: 10px; }
 #outlook-chip .rain-legend .bar {

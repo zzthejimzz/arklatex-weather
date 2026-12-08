@@ -94,6 +94,7 @@ export const ICONS = {
   /* ── Chip / ticker / page-title marks (new, same grid) ──────────── */
   calendar: `<svg ${U}><rect class="ui-fill" x="3" y="5" width="18" height="16" rx="3" fill="currentColor" fill-opacity=".1"/><path class="ui-accent" d="M3 10h18"/><path d="M8 2.5V7m8-4.5V7"/><path class="ui-accent" d="M7.5 14h3m-3 3.5h6" stroke-width="2.4"/></svg>`,
   book: `<svg ${U}><path class="ui-fill" d="M12 6.5C10 4.8 7.3 4 3.5 4v15c3.8 0 6.5.8 8.5 2.5C14 19.8 16.7 19 20.5 19V4C16.7 4 14 4.8 12 6.5Z" fill="currentColor" fill-opacity=".1"/><path d="M12 6.5v15"/><path class="ui-accent" d="M6.5 9h3M14.5 9h3M6.5 13h3M14.5 13h3"/></svg>`,
+  'check-circle': `<svg ${U}><circle class="ui-fill" cx="12" cy="12" r="9.5" fill="currentColor" fill-opacity=".12"/><path d="m7.6 12.4 3 3 5.9-6.2" stroke-width="2.4"/></svg>`,
   satellite: `<svg ${U}><rect class="ui-accent" x="9" y="9" width="6" height="6" rx="1.5" fill="currentColor" fill-opacity=".3"/><path class="ui-fill" d="M2.5 8.5h6v7h-6Zm13 0h6v7h-6Z" fill="currentColor" fill-opacity=".12"/><path d="M2.5 12H9m6 0h6.5M5.5 8.5v7m13-7v7"/></svg>`,
   // Tropical cyclone — solid broadcast hurricane mark with a true cut-out eye.
   hurricane: `<svg ${U}><path class="cyclone-band" fill-rule="evenodd" clip-rule="evenodd" d="M23.6 1.3C16.8-.2 10.2.8 6 4.7 1.4 8.9 3.1 14 6.2 17.4c2.6 2.9 1.5 4.2-5.8 5.2 8.2 1.4 15.5-.7 19.6-5.3 4.4-4.8 2.2-10.1-.5-12.8-2.4-2.4-1.5-3.3 4.1-3.2ZM12 9.8a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4Z" fill="currentColor" stroke="none"/></svg>`,

@@ -128,6 +128,7 @@ function dwellFor(alert, base) {
 
 export function createDirector({ map, alertsLayer, outlookLayer, popup, forecastPanel, regionBounds, precipScout, radar, reportsLayer, precipFocusLayer, reportsFeed, mcdLayer, mcdFeed, tempsLayer, windLayer, obsFeed, velocityLayer, satelliteLayer, rainfallLayer, droughtLayer, droughtFeed, eroLayer, eroFeed, firewxLayer, firewxFeed, tropicalLayer, tropicalFeed, tropicalStormLayer, tropicalStormFeed, buoycamCard, buoycamFeed, riverLayer, riverFeed, cpcLayer, cpcFeed, almanacFeed, frostFeed, uvFeed, aqiFeed, pollenLayer, pollenFeed, auroraFeed, eclipseFeed, warningsYtdFeed, warningsYtdLayer, instabilityLayer, instabilityFeed }) {
   const chipEl = document.getElementById('outlook-chip');
+  const calloutEl = document.getElementById('map-callout');
   const wideBounds = regionBounds.pad(1.6); // ERO/fire weather outlook shots need the multi-state pattern
   const outlookBounds = regionBounds.pad(0.7); // convective outlook: closer than wideBounds, still shows the neighboring-state risk pattern
 
@@ -168,6 +169,10 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
   let spotIdx = 0; // 7-day city spotlight rotation — next city each idle cycle
   let rainIdx = 0; // rainfall-totals window rotation (24h → 48h → 3-day)
   let satIdx = 0;  // satellite channel rotation (vis when daylit → IR → WV)
+  // Set by the Day 1 categorical stop when Days 1–3 all lack a Marginal+
+  // risk: it airs one "no severe risk" card for all three, and the rest of
+  // this lap's outlook stops (Day 2/3, hazard probabilities, storm fuel) skip.
+  let quietOutlookLap = false;
   let buoyIdx = 0; // buoy camera rotation — next nearby buoy each visit
   let almIdx = 0;  // almanac city rotation — next city each idle cycle
   let frostIdx = 0; // frost/growing-season city rotation — next city each idle cycle
@@ -286,7 +291,10 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
     const reports = reportsFeed ? reportsFeed.get() : [];
     const busy = watches.length > 0 || mcds.length > 0 || pois.length > 0 || minors.length > 0 || reports.length > 0;
 
-    const plan = [{ type: 'overview', dwell: busy ? 25_000 : 45_000 }];
+    quietOutlookLap = false;
+    // The quiet overview rides the satellite (goOverview), and a still frame
+    // wears out faster than live radar — 30 s, not the old 45.
+    const plan = [{ type: 'overview', dwell: busy ? 25_000 : 30_000 }];
     for (const w of watches) plan.push({ type: 'watch', key: w.key, dwell: 25_000 });
     for (const m of mcds) plan.push({ type: 'mcd', key: m.key, dwell: 22_000 });
     for (const r of reports) plan.push({ type: 'report', id: r.id, dwell: 18_000 });
@@ -551,8 +559,9 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
   // outlook if the drought shot hid it. Every shot starts from here.
   let velTimer = null;
   let outlookHidden = false;
-  function resetRadarMode() {
+  function resetRadarMode({ keepCallout = false } = {}) {
     if (velTimer) { clearTimeout(velTimer); velTimer = null; }
+    if (!keepCallout) hideCallout();
     velocityLayer?.hide();
     radar?.setDim(false);
     radar?.setHidden(false);
@@ -589,7 +598,9 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
   }
 
   function runIdleStep(step) {
-    resetRadarMode();
+    // Stops that can self-skip after a peek (hazard probabilities, storm fuel)
+    // let the previous outlook shot hold — its "no severe risk" callout too.
+    resetRadarMode({ keepCallout: (step.type === 'outlook' && step.hazard) || step.type === 'instability' });
     if (step.type !== 'report') reportsLayer?.highlight(null);
     if (step.type !== 'mcd') mcdLayer?.highlight(null);
     if (step.type !== 'temps' && step.type !== 'feels' && step.type !== 'dewpoint') tempsLayer?.hide();
@@ -842,6 +853,7 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
         return;
       }
       case 'instability': {
+        if (quietOutlookLap) return advance();
         touring = null;
         popup.hide();
         alertsLayer.highlight(null);
@@ -857,6 +869,7 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
           if (dwellUntil !== myShot) return;
           const f = cat?.worst?.order >= 1 ? instabilityFeed?.frame(step.day) : null;
           if (!f) { dwellUntil = 0; return; }
+          hideCallout();
           outlookLayer.hide(); // risk fills run the same green→red ramp
           outlookHidden = true;
           cleanMap();
@@ -1238,6 +1251,7 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
         return;
       }
       case 'outlook': {
+        if (quietOutlookLap && (step.hazard || step.day !== 'day1')) return advance();
         touring = null;
         popup.hide();
         alertsLayer.highlight(null);
@@ -1267,6 +1281,7 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
           if (dwellUntil !== myShot) return;
           if (step.hazard) {
             if (!info?.worst) { dwellUntil = 0; return; }
+            hideCallout();
             const legend = info.legend
               .map(m => `<span class="sw" style="background:${m.color}"></span>${m.label}`)
               .join(' ');
@@ -1274,12 +1289,25 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
             showChip(`${step.label}<span class="sub">Highest locally: <b style="color:${info.worst.color}">${info.worst.label}</b> chance within 25 mi of a point</span><span class="sub">${legend}${sig} &nbsp;·&nbsp; SPC</span>`);
             return;
           }
-          const sub = info
-            ? (info.worst
-              ? `Highest risk locally: <b style="color:${info.worst.color}">${info.worst.label}</b>`
-              : 'No severe risk in the ArkLaTex')
-            : '';
-          showChip(`${step.label}<span class="sub">${sub}</span>`);
+          if (!info || info.worst?.order >= 1) {
+            const sub = info ? `Highest risk locally: <b style="color:${info.worst.color}">${info.worst.label}</b>` : '';
+            showChip(`${step.label}<span class="sub">${sub}</span>`);
+            return;
+          }
+          // No severe risk: say it in the middle of the map — an empty
+          // outlook with a corner chip reads as a blank screen. Day 1 checks
+          // Days 2–3 too and, when they're quiet as well, airs one card for
+          // all three instead of three near-identical empty maps.
+          let days = [{ n: step.day.slice(3), info }];
+          if (step.day === 'day1') {
+            const rest = await Promise.all(['day2', 'day3'].map(d => outlookLayer.peek(d, 'cat')));
+            if (dwellUntil !== myShot) return;
+            if (rest.every(r => r && !(r.worst?.order >= 1))) {
+              quietOutlookLap = true;
+              days = [...days, { n: '2', info: rest[0] }, { n: '3', info: rest[1] }];
+            }
+          }
+          showNoRiskCallout(days);
         })();
         return;
       }
@@ -1378,9 +1406,20 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
 
   function goOverview(dwell) {
     resetRadarMode();
-    outlookLayer.show('day1'); // back to ambient categorical
     touring = null;
     hideChip(); // clear any lingering detail card (e.g. the velocity key) before the wide shot
+    // Nothing on radar: an overview of the bare basemap is dead air. Put the
+    // live GOES-East GeoColor frame under the (still running) radar loop —
+    // true color by day, clouds over city lights at night.
+    const dry = precipScout && precipScout.get().length === 0;
+    const sat = dry ? satelliteLayer?.show('geocolor') : null;
+    if (sat) {
+      outlookLayer.hide(); // full-frame imagery — risk fills bleeding through read as color cast
+      outlookHidden = true;
+      showChip(`${icon('satellite')} Satellite &amp; Radar<span class="sub">Radar is quiet across the ArkLaTex · GOES-East GeoColor</span>`);
+    } else {
+      outlookLayer.show('day1'); // back to ambient categorical
+    }
     popup.hide();
     alertsLayer.highlight(null);
     reportsLayer?.highlight(null);
@@ -1402,6 +1441,28 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
 
   function hideChip() {
     if (chipEl) chipEl.style.display = 'none';
+  }
+
+  // One or more days (Day 1 alone, or Days 1–3 together) with no Marginal+
+  // risk over the region. General Thunder still gets a mention — its green
+  // fill is on the map behind the card.
+  function showNoRiskCallout(days) {
+    if (!calloutEl) return;
+    hideChip();
+    const tstm = d => d.info?.worst?.order === 0;
+    const body = days.length > 1
+      ? `<div class="mc-sub">SPC Convective Outlook · Days 1–${days.length} · ArkLaTex</div>
+         <div class="mc-days">${days.map(d => `
+           <div class="mc-day${tstm(d) ? ' tstm' : ''}"><b>Day ${d.n}</b><span>${tstm(d) ? 'Thunder' : 'Quiet'}</span></div>`).join('')}
+         </div>`
+      : `<div class="mc-sub">SPC Day ${days[0].n} Convective Outlook · ArkLaTex</div>
+         ${tstm(days[0]) ? '<div class="mc-note">General thunderstorms possible</div>' : ''}`;
+    calloutEl.innerHTML = `<div class="mc-icon">${icon('check-circle')}</div><div class="mc-title">No Severe Risk</div>${body}`;
+    calloutEl.classList.add('open');
+  }
+
+  function hideCallout() {
+    calloutEl?.classList.remove('open');
   }
 
   function boot() {
