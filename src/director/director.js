@@ -11,7 +11,7 @@
 //                   detail card), radar echo clusters from the precip scout,
 //                   SPC outlooks Days 1–3 (wide), current temps, wind &
 //                   gusts (only when it's breezy enough to be a story), GOES
-//                   satellite (IR/water vapor around the clock, visible by
+//                   satellite (IR loop/water vapor around the clock, GeoColor loop by
 //                   day), rainfall totals + river gauge flood status (NWS
 //                   river forecast centers, only when a gauge is at action
 //                   stage+ or unusually low) + drought monitor (+ WPC
@@ -168,7 +168,7 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
   let idleIdx = 0;
   let spotIdx = 0; // 7-day city spotlight rotation — next city each idle cycle
   let rainIdx = 0; // rainfall-totals window rotation (24h → 48h → 3-day)
-  let satIdx = 0;  // satellite channel rotation (vis when daylit → IR → WV)
+  let satIdx = 0;  // satellite channel rotation (GeoColor loop when daylit → IR loop → WV)
   // Set by the Day 1 categorical stop when Days 1–3 all lack a Marginal+
   // risk: it airs one "no severe risk" card for all three, and the rest of
   // this lap's outlook stops (Day 2/3, hazard probabilities, storm fuel) skip.
@@ -357,7 +357,7 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
       }
     }
     // Satellite — the view from space. One GOES channel per cycle; the
-    // visible channel is only in the rotation while the sun is up.
+    // GeoColor loop is only in the rotation while the sun is up.
     const sat = satelliteLayer?.channels() ?? [];
     if (sat.length) plan.push({ type: 'satellite', channel: sat[satIdx++ % sat.length].key, dwell: busy ? 15_000 : 22_000 });
     // Rainfall stop only when something actually fell (the scan gates it);
@@ -972,7 +972,7 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
         if (!ch) return advance();
         outlookLayer.hide(); // full-frame imagery — risk fills bleeding through read as color cast
         outlookHidden = true;
-        showChip(`${icon('satellite')} ${ch.label}<span class="sub">${ch.sub} · GOES-East</span>`);
+        showChip(`${icon('satellite')} ${ch.label}<span class="sub">${ch.sub} · GOES-East${ch.gibs ? ' · past 2 hours' : ''}</span>`);
         fly(regionBounds);
         dwellUntil = Date.now() + FLY_MS + step.dwell;
         return;

@@ -29,7 +29,7 @@ import { addVectorBasemap } from './vector-basemap.js';
 import { addFlightVeil } from './flight-veil.js';
 
 const ATTR =
-  '&copy; OpenStreetMap &middot; OpenFreeMap &middot; Radar/Satellite: Iowa State Mesonet / NEXRAD / GOES';
+  '&copy; OpenStreetMap &middot; OpenFreeMap &middot; Radar/Satellite: Iowa State Mesonet / NEXRAD / GOES &middot; NASA GIBS';
 const MAX_ZOOM = 14;
 
 const PANES = {

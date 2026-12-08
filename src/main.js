@@ -410,11 +410,11 @@ async function boot() {
     rainfallLayer.show(params.get('rain') || 'p24h', () => radar.setHidden(true));
   } else if (params.has('sat')) {
     // Dev-only: park wide with a GOES channel up over the animating radar.
-    // ?sat picks infrared; ?sat=vis / ?sat=wv select the others (visible is
-    // black at night — it's reflected sunlight).
+    // ?sat picks the infrared loop; ?sat=geocolor / wv / vis / ir select the
+    // others (vis/ir are the IEM fallback stills; visible is black at night).
     map.fitBounds(regionBounds);
     outlookLayer.hide();
-    satelliteLayer.show(params.get('sat') || 'ir');
+    satelliteLayer.show(params.get('sat') || 'irloop');
   } else if (params.has('fuel')) {
     // Dev-only: park wide on the storm-fuel (CAPE + shear) map, ungated by
     // SPC. ?fuel picks Day 1's peak hour; ?fuel=2 selects Day 2's.

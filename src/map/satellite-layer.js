@@ -1,29 +1,37 @@
-// Satellite map mode: GOES-East imagery from IEM's tile cache — the view
-// from space between radar-driven shots. Three channels: visible (daytime
-// only — it's literally reflected sunlight), colorized infrared (cloud-top
-// temperature), and water vapor (upper-level moisture). Each tile is the
-// latest single frame, regenerated server-side about every 5 minutes; the
+// Satellite map mode: GOES-East imagery — the view from space between
+// radar-driven shots. The headline channels are animated loops from NASA
+// GIBS, which keeps every 10-minute frame addressable by timestamp: GeoColor
+// (true color by day, IR + city lights at night) and clean infrared. IEM's
+// tile cache supplies water vapor plus the fallbacks — those are latest-frame
+// only (no time-lag offsets), so they air as stills. Either way the
 // reflectivity loop keeps animating on top — the classic satellite/radar
-// composite — so the shot never reads as a freeze-frame.
+// composite.
 import L from 'leaflet';
 import { safeTmsLayer } from './tms-tile.js';
 import { sunTimes } from '../utils/sun.js';
+import { fetchWithTimeout } from '../utils/net.js';
 
 const BASE = 'https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0';
-// NASA GIBS GOES-East imagery. The IEM channels above are a fixed CONUS-ish
-// sector, so a system out in the basin can fall off their edge; GIBS GeoColor
-// is full-hemisphere and frames a storm anywhere it forms. WMTS {z}/{y}/{x}
-// order, native to zoom 7, `default` time = latest frame (served no-store),
-// CORS-open. GeoColor stays true-colorish by day and switches to an IR + city-
-// lights blend at night, so clouds read around the clock — no day-gating.
+// NASA GIBS GOES-East imagery: full-hemisphere (frames a Gulf storm anywhere
+// it forms, where IEM's fixed CONUS sector can cut it off), WMTS {z}/{y}/{x}
+// order, CORS-open. The time slot takes `default` (latest frame) or an ISO
+// stamp on the 10-minute cadence. Each layer only exists in one tile matrix
+// set — asking Band13 for Level7 is a 400. Tiles are served no-store, so loop
+// frames must stay mounted for the whole shot; there's no cache to lean on.
+// GIBS publishes ~50 minutes behind real time.
 const GIBS = 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best';
+const gibsUrl = (layer, level, time) =>
+  `${GIBS}/${layer}/default/${time}/GoogleMapsCompatible_Level${level}/{z}/{y}/{x}.png`;
+
 export const CHANNELS = [
-  { key: 'vis', tiles: 'goes-east-vis-1km-900913', dayOnly: true, label: 'Visible Satellite', sub: 'clouds as seen from space in daylight' },
-  { key: 'ir', tiles: 'goes-east-ir-4km-900913', dayOnly: false, label: 'Infrared Satellite', sub: 'cloud-top temperature — bright colors = tall storm tops' },
-  { key: 'wv', tiles: 'goes-east-wv-4km-900913', dayOnly: false, label: 'Water Vapor', sub: 'upper-level moisture — orange = dry air aloft' },
-  // basin:true keeps GeoColor out of the region-framed rotation — the director
-  // shows it storm-framed via a dedicated shot, not the ambient satellite cycle.
-  { key: 'geocolor', basin: true, url: `${GIBS}/GOES-East_ABI_GeoColor/default/default/GoogleMapsCompatible_Level7/{z}/{y}/{x}.png`, maxNativeZoom: 7, label: 'GeoColor Satellite', sub: 'true-color GOES-East imagery — the storm as seen from space' },
+  // GIBS loops. `fallback` is the IEM still that takes the slot in the
+  // rotation while GIBS isn't answering.
+  { key: 'geocolor', gibs: 'GOES-East_ABI_GeoColor', level: 7, dayOnly: true, fallback: 'vis', label: 'GeoColor Satellite', sub: 'true color as seen from space' },
+  { key: 'irloop', gibs: 'GOES-East_ABI_Band13_Clean_Infrared', level: 6, fallback: 'ir', label: 'Infrared Satellite', sub: 'cloud-top temperature — brightest white = coldest, tallest tops' },
+  // IEM stills. vis/ir only air as fallbacks for the loops above.
+  { key: 'wv', tiles: 'goes-east-wv-4km-900913', label: 'Water Vapor', sub: 'upper-level moisture — orange = dry air aloft' },
+  { key: 'vis', tiles: 'goes-east-vis-1km-900913', dayOnly: true, rotation: false, label: 'Visible Satellite', sub: 'clouds as seen from space in daylight' },
+  { key: 'ir', tiles: 'goes-east-ir-4km-900913', rotation: false, label: 'Infrared Satellite', sub: 'cloud-top temperature — bright colors = tall storm tops' },
 ];
 
 const MAX_ZOOM = 14;
@@ -31,6 +39,22 @@ const OPACITY = 0.9;
 // Visible imagery near the terminator is half-dark and reads on air as a
 // broken feed — require the sun comfortably up, not merely risen.
 const DAY_BUFFER_MS = 45 * 60 * 1000;
+
+// Loop shape: 12 frames = the last 2 hours. Hard cuts, not crossfades —
+// cloud fields jump 10 minutes per frame, so a blend just ghosts them, and a
+// cut costs the software renderer nothing.
+const LOOP_FRAMES = 12;
+const STEP_MS = 10 * 60 * 1000;
+const FRAME_MS = 500;
+const HOLD_NEWEST_MS = 1800;
+// Don't start cycling until every frame has painted (or failed) — a loop that
+// starts early jumps from 2 h ago straight to now. Past this, cycle whatever
+// is ready rather than sit on a still for the whole shot.
+const READY_WAIT_MS = 8000;
+const PROBE_FRESH_MS = 3 * 60 * 1000;
+const PROBE_EVERY_MS = 10 * 60 * 1000;
+// Probe tile: a z5 tile over the ArkLaTex — exists in every matrix set.
+const PROBE_TILE = '5/12/7';
 
 export function createSatelliteLayer(map, geo) {
   // Own pane above the outlook fills, below the radar loop; state borders
@@ -50,56 +74,157 @@ export function createSatelliteLayer(map, geo) {
         && now.getTime() <= sunset.getTime() - DAY_BUFFER_MS;
   }
 
-  // Channels airable right now — the director rotates through these, so the
-  // visible channel simply drops out of the cycle after sunset.
+  // Newest GIBS frame time per layer, read off the `default` tile's
+  // Layer-Time-Actual header (CORS-exposed). Doubles as the health check
+  // that decides loop vs IEM fallback in the rotation.
+  const latest = new Map(); // gibs layer → { time: ms|null, at: ms }
+  async function probe(ch) {
+    try {
+      const res = await fetchWithTimeout(gibsUrl(ch.gibs, ch.level, 'default').replace('{z}/{y}/{x}', PROBE_TILE), { timeoutMs: 8000, cache: 'no-store' });
+      const t = Date.parse(res.headers.get('layer-time-actual') ?? '');
+      if (!res.ok || !Number.isFinite(t)) throw new Error(`GIBS probe ${res.status}`);
+      latest.set(ch.gibs, { time: t, at: Date.now() });
+      return t;
+    } catch (err) {
+      console.warn('[satellite]', ch.gibs, err.message);
+      latest.set(ch.gibs, { time: null, at: Date.now() });
+      return null;
+    }
+  }
+  const probeAll = () => CHANNELS.filter(c => c.gibs).forEach(probe);
+  probeAll();
+  setInterval(probeAll, PROBE_EVERY_MS);
+
+  const gibsOk = (ch) => latest.get(ch.gibs)?.time != null;
+
+  // Channels airable right now — the director rotates through these. Day-only
+  // channels drop out after sunset; a GIBS loop that failed its last probe
+  // airs as its IEM still instead.
   function channels() {
     const day = isDaylight();
-    return CHANNELS.filter(c => !c.basin && (!c.dayOnly || day));
+    return CHANNELS
+      .filter(c => c.rotation !== false)
+      .map(c => (c.gibs && !gibsOk(c) ? CHANNELS.find(f => f.key === c.fallback) : c))
+      .filter(c => c && (!c.dayOnly || day));
   }
 
-  let layer = null;
+  // Map motion gate (same idea as the radar loop): no frame cuts and no new
+  // frame layers while the camera is flying — the software renderer is busy.
+  let moving = false;
+  map.on('movestart', () => { moving = true; });
+  map.on('moveend', () => { moving = false; });
 
-  function show(key) {
-    hide();
-    const channel = CHANNELS.find(c => c.key === key) ?? CHANNELS[1];
-    // IEM channels are a 5-min sector cache (bust with a timestamp); the GIBS
-    // basin channel carries its own full WMTS template and is already no-store.
-    const tpl = channel.url ?? `${BASE}/${channel.tiles}/{z}/{x}/{y}.png?_ts=${Date.now()}`;
-    layer = safeTmsLayer(tpl, {
+  let loop = null; // { frames, idx, timer, ... } for the channel on air
+
+  function makeLayer(tpl, ch, extra = {}) {
+    const lyr = safeTmsLayer(tpl, {
       pane: 'satellite',
-      opacity: 0,
+      opacity: OPACITY,
       maxZoom: MAX_ZOOM,
-      ...(channel.maxNativeZoom ? { maxNativeZoom: channel.maxNativeZoom } : {}), // GIBS is native to z7 — upsample past it rather than blank out
-      updateWhenIdle: false,
+      ...(ch.level ? { maxNativeZoom: ch.level } : {}), // GIBS is native to z6/z7 — upsample past it rather than blank out
       keepBuffer: 2,
       crossOrigin: 'anonymous',
-    }).addTo(map);
-
-    // These tiles are served no-store (the GIBS basin frame especially), so a
-    // tile that 4xx's transiently or whose request is dropped mid-fly stays
-    // blank with no cache to fall back on — the "doesn't fully render" gaps.
-    // Retry a failed tile a few times with a cache-buster (GIBS 200s on an
-    // extra query param) so the frame fills in instead of holding the hole.
-    const retryLyr = layer;
-    layer.on('tileerror', e => {
-      const el = e?.tile;
-      if (!el || layer !== retryLyr) return;
-      const n = (el._satRetry = (el._satRetry || 0) + 1);
-      if (n > 3) return;
+      ...extra,
+    });
+    // These tiles are served no-store, so a tile that 4xx's transiently or
+    // whose request is dropped mid-fly stays blank with no cache to fall back
+    // on. Retry a failed tile a few times with a cache-buster (both hosts 200
+    // on an extra query param) so the frame fills in instead of holding the
+    // hole. A loop frame that still can't fill is dropped from the cycle.
+    lyr.on('tileerror', ev => {
+      const el = ev?.tile;
+      if (!el || !map.hasLayer(lyr)) return;
+      const k = (el._satRetry = (el._satRetry || 0) + 1);
+      if (k > 3) { lyr._satBad = true; return; }
       const base = (el.src || '').split('?')[0];
       if (!base) return;
       setTimeout(() => {
-        if (layer === retryLyr && el.isConnected) el.src = `${base}?_r=${Date.now()}`;
-      }, 350 * n);
+        if (map.hasLayer(lyr) && el.isConnected) el.src = `${base}?_r=${Date.now()}`;
+      }, 350 * k);
     });
+    // "Loaded" isn't "paintable": Chrome decodes images lazily at raster time,
+    // and with GPU raster an undecoded image draws blank for a frame first —
+    // so the first pass through a loop flashed each frame as it was revealed.
+    // Force-decode every tile before the frame counts as ready.
+    let gen = 0;
+    lyr.on('loading', () => { gen++; lyr._satReady = false; });
+    lyr.on('load', () => {
+      const g = gen;
+      const tiles = Object.values(lyr._tiles ?? {}).map(t => t.el?.decode?.().catch(() => {}));
+      Promise.all(tiles).then(() => { if (g === gen) lyr._satReady = true; });
+    });
+    return lyr;
+  }
 
-    // Fade in over the grey basemap — a hard cut to full-frame imagery flashes.
+  const setVisible = (lyr, on) => {
+    const el = lyr.getContainer?.();
+    if (el) el.style.visibility = on ? '' : 'hidden';
+  };
+
+  // Older frames for a GIBS channel, built once the newest frame time is
+  // known and the camera has landed (a layer added mid-flight fetches tiles
+  // for a view it's about to leave). Hidden frames still load — visibility
+  // only skips painting — so cutting between them is instant.
+  async function buildLoop(ch, l) {
+    const fresh = latest.get(ch.gibs);
+    const t = fresh?.time != null && Date.now() - fresh.at < PROBE_FRESH_MS ? fresh.time : await probe(ch);
+    if (t == null || loop !== l) return; // GIBS down: the newest frame airs as a still
+    while (moving) {
+      await new Promise(r => map.once('moveend', r));
+      if (loop !== l) return;
+    }
+    // Oldest → newest; the `default` layer already on air is the last frame.
+    for (let i = LOOP_FRAMES - 1; i >= 1; i--) {
+      const iso = new Date(t - i * STEP_MS).toISOString().replace('.000Z', 'Z');
+      const lyr = makeLayer(gibsUrl(ch.gibs, ch.level, iso), ch).addTo(map);
+      setVisible(lyr, false);
+      l.frames.splice(l.frames.length - 1, 0, lyr);
+    }
+    l.idx = l.frames.length - 1;
+    const builtAt = Date.now();
+    let nextAt = 0;
+    l.timer = setInterval(() => {
+      if (loop !== l || moving) return;
+      const now = Date.now();
+      if (now < nextAt) return;
+      const usable = (f) => f._satReady && !f._satBad;
+      // Hold the still until the whole set has painted (or the wait runs out).
+      if (now - builtAt < READY_WAIT_MS && l.frames.some(f => !f._satReady && !f._satBad)) return;
+      for (let k = 1; k <= l.frames.length; k++) {
+        const j = (l.idx + k) % l.frames.length;
+        if (j === l.frames.length - 1 || usable(l.frames[j])) {
+          if (j !== l.idx) {
+            setVisible(l.frames[j], true); // show first, then hide — never a gap
+            setVisible(l.frames[l.idx], false);
+            l.idx = j;
+          }
+          break;
+        }
+      }
+      nextAt = now + (l.idx === l.frames.length - 1 ? HOLD_NEWEST_MS : FRAME_MS);
+    }, 100);
+  }
+
+  function show(key) {
+    hide();
+    const channel = CHANNELS.find(c => c.key === key) ?? CHANNELS.find(c => c.key === 'irloop');
+    // IEM channels are a 5-min sector cache (bust with a timestamp); GIBS
+    // `default` is already no-store.
+    const tpl = channel.gibs
+      ? gibsUrl(channel.gibs, channel.level, 'default')
+      : `${BASE}/${channel.tiles}/{z}/{x}/{y}.png?_ts=${Date.now()}`;
+    const l = { frames: [makeLayer(tpl, channel, { updateWhenIdle: false }).addTo(map)], idx: 0, timer: null };
+    loop = l;
+    if (channel.gibs) buildLoop(channel, l);
+
+    // Fade the pane in over the grey basemap — a hard cut to full-frame
+    // imagery flashes.
     const t0 = performance.now();
-    const lyr = layer;
+    pane.style.opacity = '0';
     const step = (now) => {
-      if (lyr !== layer) return; // hidden/replaced mid-fade
+      if (loop !== l) return; // hidden/replaced mid-fade
       const t = Math.min(1, (now - t0) / 350);
-      lyr.setOpacity(OPACITY * t);
+      pane.style.opacity = String(t);
       if (t < 1) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
@@ -107,8 +232,10 @@ export function createSatelliteLayer(map, geo) {
   }
 
   function hide() {
-    if (layer) map.removeLayer(layer);
-    layer = null;
+    if (!loop) return;
+    clearInterval(loop.timer);
+    loop.frames.forEach(f => map.removeLayer(f));
+    loop = null;
   }
 
   return { show, hide, channels };
