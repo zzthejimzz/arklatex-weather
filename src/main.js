@@ -223,7 +223,14 @@ async function boot() {
 
   // Year-to-date warnings & watches — a quiet-day summary card, from the IEM
   // VTEC archive (static-ish yearly tally, fetched a few times a day).
-  const warningsYtdSource = createWarningsYtdSource({ zones: geo.zones });
+  // Dev: ?ytd=2027-01-20 shifts the card's clock to preview a given date
+  // (e.g. the new-year recap); a bare ?ytd keeps the real date.
+  const ytdSkew = /^\d{4}-\d{2}-\d{2}$/.test(params.get('ytd') ?? '')
+    ? Date.parse(`${params.get('ytd')}T12:00:00`) - Date.now() : 0;
+  const warningsYtdSource = createWarningsYtdSource({
+    zones: geo.zones,
+    now: () => new Date(Date.now() + ytdSkew),
+  });
   const warningsYtdLayer = createWarningsYtdLayer(map, geo.zones);
   if (!visualTest) warningsYtdSource.start();
 
@@ -740,7 +747,7 @@ async function boot() {
   }
   if (params.has('ytd')) {
     // Dev-only: ?ytd forces the year-to-date warnings page once the IEM
-    // archive fetch resolves.
+    // archive fetch resolves (?ytd=YYYY-MM-DD previews it as of that date).
     const t = setInterval(() => {
       const data = warningsYtdSource.get();
       if (!data) return;

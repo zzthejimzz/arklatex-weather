@@ -8,6 +8,11 @@
 // Beyond the per-hazard tally it derives the season's shape: last year's
 // count at this same date (pace), storm warnings by month, the busiest day,
 // warnings per county (the card's map layer), and the last tornado warning.
+//
+// Early in the year a YTD card is mostly zeros and an empty map, so until the
+// new year has RECAP_UNTIL storm warnings the card shows last year in full
+// instead ("Year in Review", compared against the year before), with a
+// "so far" line for the new year.
 import { fetchWithTimeout } from '../utils/net.js';
 import { styleForEvent } from '../utils/alert-style.js';
 
@@ -40,6 +45,12 @@ const CATEGORIES = [
 // county map count. Floods/heat/winter are slow, zone-wide, or seasonal and
 // would swamp the picture of where storms actually hit.
 const STORM = new Set(['SV.W', 'TO.W', 'FF.W']);
+
+// Storm warnings the new year needs before the card switches from last
+// year's recap to year-to-date — roughly one real outbreak day. SHV
+// 2015–2026 crossed 25 anywhere from Jan 3 (2023) to Apr 9 (2015), so the
+// recap never outstays severe season; 15 tripped on lone January events.
+const RECAP_UNTIL = 25;
 
 const TZ = 'America/Chicago';
 const monthDayFmt = new Intl.DateTimeFormat('en-US', { timeZone: TZ, month: 'numeric', day: 'numeric' });
@@ -100,6 +111,7 @@ function tally(events, cutoffMs = Infinity) {
   return {
     counts,
     total: [...counts.values()].reduce((a, b) => a + b, 0),
+    storm: ['tor', 'svr', 'ffw'].reduce((n, k) => n + counts.get(k), 0),
     months,
     warnDays: days.size,
     busiest: busiest && { date: shortDateFmt.format(new Date(busiest.iso)), count: busiest.count },
@@ -118,56 +130,83 @@ async function fetchYear(year) {
  * @param {object} [opts]
  * @param {Record<string, {name: string, state: string}>} [opts.zones]  region
  *        county lookup (geo/arklatex.json) for naming the most-warned county
+ * @param {() => Date} [opts.now]  clock override (dev: ?ytd=2027-01-20 previews
+ *        the new-year recap)
  */
-export function createWarningsYtdSource({ zones = {} } = {}) {
+export function createWarningsYtdSource({ zones = {}, now: clock = () => new Date() } = {}) {
   let data = null;
-  // Last year's archive is closed history — fetch it once per calendar year.
-  let prev = { year: null, events: null };
+  // Past years' archives are closed history — fetch each once.
+  const closed = new Map();
+  async function closedYear(year) {
+    if (!closed.has(year)) closed.set(year, await fetchYear(year));
+    return closed.get(year);
+  }
 
   async function poll() {
     let delay = REFRESH_MS;
     try {
-      const now = new Date();
+      const now = clock();
       const year = now.getFullYear();
       const events = await fetchYear(year);
-      if (prev.year !== year - 1) {
+      const cur = tally(events, now.getTime()); // cutoff only bites for a dev past-date preview
+
+      let prevEvents = null;
+      try {
+        prevEvents = await closedYear(year - 1);
+      } catch (err) {
+        console.warn('[warnings-ytd] last-year fetch failed (pace/recap omitted):', err);
+      }
+      const prevFull = prevEvents ? tally(prevEvents) : null;
+      const recap = prevFull != null && cur.storm < RECAP_UNTIL;
+
+      // shown: the year on the card. base: what it's compared against — for
+      // YTD, last year cut at this same moment (a fair "pace"); for the
+      // recap, the full year before it.
+      let shown = cur, base = null;
+      if (recap) {
+        shown = prevFull;
         try {
-          prev = { year: year - 1, events: await fetchYear(year - 1) };
+          base = tally(await closedYear(year - 2));
         } catch (err) {
-          console.warn('[warnings-ytd] last-year fetch failed (pace omitted):', err);
+          console.warn('[warnings-ytd] two-years-back fetch failed (comparison omitted):', err);
         }
+      } else if (prevEvents) {
+        const cutoff = new Date(now);
+        cutoff.setFullYear(year - 1);
+        base = tally(prevEvents, cutoff.getTime());
       }
 
-      const cur = tally(events);
-      // Same moment last year — a fair "pace" comparison, not a full-year one.
-      const cutoff = new Date(now);
-      cutoff.setFullYear(year - 1);
-      const last = prev.events ? tally(prev.events, cutoff.getTime()) : null;
-
-      const top = Object.entries(cur.counties)
+      const top = Object.entries(shown.counties)
         .sort((a, b) => b[1] - a[1])
         .slice(0, 3)
         .map(([ugc, count]) => ({ ugc, count, name: zones[ugc]?.name ?? ugc, state: zones[ugc]?.state ?? '' }));
 
+      // Across the year boundary either way: a Dec 30 tornado warning is
+      // still the last one on Jan 2.
+      const lastTornado = [cur.lastTornado, prevFull?.lastTornado].filter(Boolean).sort().pop() ?? null;
+
       data = {
-        year,
-        total: cur.total,
-        prevTotal: last?.total ?? null,
+        year: recap ? year - 1 : year,
+        recap,
+        soFar: recap ? { year, total: cur.total } : null,
+        total: shown.total,
+        prevTotal: base?.total ?? null,
         categories: CATEGORIES.map(c => {
           const style = styleForEvent(c.rep);
           return {
             key: c.key, label: c.label, color: style.color, iconHtml: style.icon,
-            count: cur.counts.get(c.key), prev: last ? last.counts.get(c.key) : null,
+            count: shown.counts.get(c.key), prev: base ? base.counts.get(c.key) : null,
           };
         }),
-        months: cur.months,
-        monthNow: localParts(now.toISOString()).month,
-        warnDays: cur.warnDays,
-        prevWarnDays: last?.warnDays ?? null,
-        busiest: cur.busiest,
-        counties: cur.counties,
+        months: shown.months,
+        monthNow: recap ? 11 : localParts(now.toISOString()).month,
+        warnDays: shown.warnDays,
+        prevWarnDays: base?.warnDays ?? null,
+        busiest: shown.busiest,
+        counties: shown.counties,
         top,
-        lastTornado: cur.lastTornado,
+        lastTornado,
+        asOf: now.getTime(),
         updated: Date.now(),
       };
     } catch (err) {

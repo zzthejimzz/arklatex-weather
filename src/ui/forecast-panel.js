@@ -559,6 +559,8 @@ export function createForecastPanel({ root, map, forecasts }) {
   // (data/warnings-ytd.js): a hero total with last year's pace, one tile per
   // hazard, the season's shape by month, and three standout facts. The map
   // beside it (map/warnings-ytd-layer.js) shows where the storm warnings hit.
+  // Until the new year has enough storm warnings to fill it (data.recap), the
+  // same layout shows last year in full against the year before.
   const MONTH_INITIALS = 'JFMAMJJASOND';
   function ytdDelta(cur, prev, { pct = false, suffix = '' } = {}) {
     if (prev == null) return '';
@@ -572,6 +574,7 @@ export function createForecastPanel({ root, map, forecasts }) {
     if (!data?.categories?.length) return false;
     const by = Object.fromEntries(data.categories.map(c => [c.key, c]));
     const lastYr = `'${String(data.year - 1).slice(2)}`;
+    const asOf = new Date(data.asOf ?? Date.now());
 
     const tiles = data.categories.map(c => `
       <div class="ytd-tile" style="--hz:${c.color}">
@@ -590,9 +593,9 @@ export function createForecastPanel({ root, map, forecasts }) {
     const peak = Math.max(...totals, 1);
     const peakIdx = totals.indexOf(Math.max(...totals));
     const cols = data.months.map((m, i) => {
-      const future = i > data.monthNow;
+      const future = !data.recap && i > data.monthNow;
       const seg = (n, key) => n ? `<i style="flex:${n};background:${by[key].color}"></i>` : '';
-      const cls = ['ym-col', future && 'future', i === data.monthNow && 'now', i === peakIdx && totals[i] > 0 && 'peak']
+      const cls = ['ym-col', future && 'future', !data.recap && i === data.monthNow && 'now', i === peakIdx && totals[i] > 0 && 'peak']
         .filter(Boolean).join(' ');
       return `
         <div class="${cls}">
@@ -610,7 +613,7 @@ export function createForecastPanel({ root, map, forecasts }) {
 
     const top = data.top[0];
     const torDays = data.lastTornado
-      ? Math.floor((Date.now() - Date.parse(data.lastTornado)) / 86_400_000) : null;
+      ? Math.floor((asOf - Date.parse(data.lastTornado)) / 86_400_000) : null;
     const facts = [
       data.busiest && { label: 'Busiest Day', val: data.busiest.date, mono: true, sub: `${data.busiest.count} storm warnings` },
       top && { label: 'Most Warned', val: `${top.name}${top.state ? `, ${top.state}` : ''}`, sub: `${top.count} storm warnings` },
@@ -637,17 +640,20 @@ export function createForecastPanel({ root, map, forecasts }) {
       return `rgb(${over(r)}, ${over(g)}, ${over(b)}) ${t * 100}%`;
     }).join(', ');
 
+    const soFar = data.soFar
+      ? `<div class="yh-prev">${data.soFar.year} so far: <b>${data.soFar.total}</b></div>` : '';
     root.innerHTML = `
       <div class="fc-head">
-        <div class="fc-title">${icon('chart')} ${data.year} <span class="grad">Warnings &amp; Watches</span></div>
-        <div class="fc-sub">NWS Shreveport area · Jan 1 – ${formatDate(new Date()).replace(/^\w+, /, '')}</div>
+        <div class="fc-title">${icon('chart')} ${data.year} <span class="grad">${data.recap ? 'Year in Review' : 'Warnings &amp; Watches'}</span></div>
+        <div class="fc-sub">NWS Shreveport area · ${data.recap ? 'Warnings &amp; watches, Jan 1 – Dec 31' : `Jan 1 – ${formatDate(asOf).replace(/^\w+, /, '')}`}</div>
       </div>
       <div class="alm-now ytd-hero">
         <div>
-          <div class="an-label">Issued This Year</div>
-          ${data.prevTotal != null ? `<div class="yh-prev">${data.year - 1} at this date: <b>${data.prevTotal}</b></div>` : ''}
+          <div class="an-label">${data.recap ? `Issued in ${data.year}` : 'Issued This Year'}</div>
+          ${data.prevTotal != null ? `<div class="yh-prev">${data.year - 1} ${data.recap ? 'total' : 'at this date'}: <b>${data.prevTotal}</b></div>` : ''}
+          ${soFar}
         </div>
-        <div class="an-read"><b>${data.total}</b>${ytdDelta(data.total, data.prevTotal, { pct: true, suffix: ' pace' }).replace('class="yd', 'class="an-pill yd')}</div>
+        <div class="an-read"><b>${data.total}</b>${ytdDelta(data.total, data.prevTotal, { pct: true, suffix: data.recap ? ` vs ${lastYr}` : ' pace' }).replace('class="yd', 'class="an-pill yd')}</div>
       </div>
       <div class="ytd-tiles">${tiles}</div>
       <div class="alm-sec">Storm warnings by month</div>
