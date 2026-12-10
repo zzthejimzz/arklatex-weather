@@ -8,7 +8,7 @@
 // composite.
 import L from 'leaflet';
 import { safeTmsLayer } from './tms-tile.js';
-import { sunTimes } from '../utils/sun.js';
+import { sunTimes, sunElevation } from '../utils/sun.js';
 import { fetchWithTimeout } from '../utils/net.js';
 
 const BASE = 'https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0';
@@ -39,6 +39,12 @@ const OPACITY = 0.9;
 // Visible imagery near the terminator is half-dark and reads on air as a
 // broken feed — require the sun comfortably up, not merely risen.
 const DAY_BUFFER_MS = 45 * 60 * 1000;
+// GIBS GeoColor keeps its night blend (IR + city lights) until the sun is
+// well up — calibrated Dec 2026 over the ArkLaTex: still city lights at ~17°
+// elevation, clean daylight by ~18°. It's gated on frame time, not wall clock
+// (the loop runs 2 h deep and GIBS lags ~50 min), at the region's worst corner.
+const GEOCOLOR_MIN_ELEV = 20;
+const GIBS_LAG_MS = 50 * 60 * 1000;
 
 // Loop shape: 12 frames = the last 2 hours. Hard cuts, not crossfades —
 // cloud fields jump 10 minutes per frame, so a blend just ghosts them, and a
@@ -97,15 +103,26 @@ export function createSatelliteLayer(map, geo) {
 
   const gibsOk = (ch) => latest.get(ch.gibs)?.time != null;
 
+  // Every frame of a day-only GIBS loop must be daylit: check the oldest and
+  // newest frame times (elevation is single-peaked over a day, so the ends
+  // bound the middle) at every corner of the region.
+  const corners = [[s, w], [s, e], [n, w], [n, e]];
+  function loopDaylit(ch) {
+    const newest = latest.get(ch.gibs)?.time ?? Date.now() - GIBS_LAG_MS;
+    return [newest, newest - (LOOP_FRAMES - 1) * STEP_MS].every(t =>
+      corners.every(([lat, lon]) => sunElevation(new Date(t), lat, lon) >= GEOCOLOR_MIN_ELEV));
+  }
+
   // Channels airable right now — the director rotates through these. Day-only
-  // channels drop out after sunset; a GIBS loop that failed its last probe
+  // channels drop out after dark (GeoColor only once its whole loop is daylit,
+  // ~noon–4 pm CST in December); a GIBS loop that failed its last probe
   // airs as its IEM still instead.
   function channels() {
     const day = isDaylight();
     return CHANNELS
       .filter(c => c.rotation !== false)
       .map(c => (c.gibs && !gibsOk(c) ? CHANNELS.find(f => f.key === c.fallback) : c))
-      .filter(c => c && (!c.dayOnly || day));
+      .filter(c => c && (!c.dayOnly || (c.gibs ? loopDaylit(c) : day)));
   }
 
   // Map motion gate (same idea as the radar loop): no frame cuts and no new

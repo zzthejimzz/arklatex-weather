@@ -37,3 +37,18 @@ export function sunInfo(date, lat, lon) {
   const deltaMs = yest.sunrise && yest.sunset ? lengthMs - (yest.sunset - yest.sunrise) : null;
   return { ...today, lengthMs, deltaMs };
 }
+
+// Solar elevation in degrees above the horizon (Astronomical Almanac
+// low-precision series, ~0.1° — no refraction).
+export function sunElevation(date, lat, lon) {
+  const n = (date.getTime() - J2000) / DAY_MS;
+  const g = (357.528 + 0.9856003 * n) * rad;
+  const lam = (280.46 + 0.9856474 * n + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * rad;
+  const eps = (23.439 - 4e-7 * n) * rad;
+  const dec = Math.asin(Math.sin(eps) * Math.sin(lam));
+  const ra = Math.atan2(Math.cos(eps) * Math.sin(lam), Math.cos(lam));
+  const gmst = (18.697374558 + 24.06570982441908 * n) * 15 * rad;
+  const ha = gmst + lon * rad - ra;
+  const la = lat * rad;
+  return Math.asin(Math.sin(la) * Math.sin(dec) + Math.cos(la) * Math.cos(dec) * Math.cos(ha)) / rad;
+}
