@@ -21,9 +21,21 @@ export function summarizeOutlook(data, hazard, hull) {
   const rank = ([k, e]) => e.order ?? parseInt(k, 10);
   const tiers = [...local.entries()].sort((a, b) => rank(a) - rank(b));
   const worst = tiers.length ? tiers[tiers.length - 1][1] : null;
+  // Every feature (even the quiet-day placeholder) carries the same stamps.
+  const p = data?.features?.[0]?.properties ?? {};
   return {
-    worst: worst ? { label: worst.label, color: worst.fill, order: worst.order } : null,
+    worst: worst ? { label: worst.label, color: worst.fill, order: worst.order, prob: parseInt(tiers[tiers.length - 1][0], 10) || null } : null,
     sig,
     legend: tiers.map(([, e]) => ({ label: e.label, color: e.fill })),
+    valid: stamp(p.VALID_ISO, p.VALID),
+    expire: stamp(p.EXPIRE_ISO, p.EXPIRE),
+    issued: stamp(p.ISSUE_ISO, p.ISSUE),
   };
+}
+
+// Older files carry only the compact UTC stamp ("202412281630").
+function stamp(iso, compact) {
+  if (iso) return iso;
+  const m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})$/.exec(compact ?? '');
+  return m ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:00Z` : null;
 }

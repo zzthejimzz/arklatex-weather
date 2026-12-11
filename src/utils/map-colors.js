@@ -50,7 +50,13 @@ export const HAIL = {
   CIG1, CIG2,
 };
 
-export const HAZARD_MAPS = { cat: CATEGORICAL, torn: TORNADO, wind: WIND, hail: HAIL };
+// Day 3 any-severe probability — same ramp as hail/wind.
+export const PROB = {
+  ...HAIL_WIND_RAMP,
+  CIG1, CIG2,
+};
+
+export const HAZARD_MAPS = { cat: CATEGORICAL, torn: TORNADO, wind: WIND, hail: HAIL, prob: PROB };
 
 export const HAZARD_META = {
   cat:  { label: 'Categorical',  unit: 'risk level' },

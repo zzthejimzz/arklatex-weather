@@ -33,7 +33,11 @@ const FILES = {
     wind: 'day2otlk_wind.lyr.geojson',
     hail: 'day2otlk_hail.lyr.geojson',
   },
-  day3: { base: SPC_OUTLOOK,  cat: 'day3otlk_cat.lyr.geojson' },
+  day3: {
+    base: SPC_OUTLOOK,
+    cat:  'day3otlk_cat.lyr.geojson',
+    prob: 'day3otlk_prob.lyr.geojson', // any-severe probability — Day 3 has no per-hazard split
+  },
   day4: { base: SPC_EXTENDED, prob: 'day4prob.lyr.geojson' },
   day5: { base: SPC_EXTENDED, prob: 'day5prob.lyr.geojson' },
   day6: { base: SPC_EXTENDED, prob: 'day6prob.lyr.geojson' },

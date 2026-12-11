@@ -46,6 +46,7 @@ import { createTicker } from './ui/ticker.js';
 import { createInstabilitySource } from './data/instability.js';
 import { createInstabilityLayer } from './map/instability-layer.js';
 import { createForecastPanel } from './ui/forecast-panel.js';
+import { createOutlookCard, peekThreats } from './ui/outlook-card.js';
 import { createCityForecasts } from './data/forecast.js';
 import { createObservationsSource } from './data/observations.js';
 import { createDirector } from './director/director.js';
@@ -474,6 +475,19 @@ async function boot() {
       clearInterval(t);
       riverLayer.show(gauges, riverSource.worst().lid);
     }, 500);
+  } else if (params.has('outlook')) {
+    // Dev-only: park on a categorical convective outlook shot with its card
+    // (risk or quiet, as the director would air it). ?outlook picks day 1;
+    // ?outlook=day2 / day3 select the others.
+    const day = params.get('outlook') || 'day1';
+    const card = createOutlookCard();
+    map.fitBounds(regionBounds.pad(0.7));
+    radar.setHidden(true);
+    outlookLayer.show(day, { emphasize: true }).then(async info => {
+      if (!info) return;
+      if (info.worst?.order >= 1) card.showRisk(day, info, await peekThreats(outlookLayer, day));
+      else card.showQuiet([{ n: day.slice(3), info }]);
+    });
   } else if (params.has('fire')) {
     // Dev-only: park with the fire weather fills once they arrive, framed to
     // the areas themselves (the live product is often far from the region on

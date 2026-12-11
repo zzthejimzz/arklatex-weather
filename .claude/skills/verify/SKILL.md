@@ -37,8 +37,14 @@ driving a real browser and screenshotting, never by importing modules.
   to see issue → expiry → re-issue churn.
 - `/?soak` — logs one JSON memory sample per minute; `window.__soak` array.
 - `/?cam=lat,lon,zoom`, `/?lsr`, `/?mcd`, `/?panel` (regional 3-day outlook),
-  `/?panel=city` (7-day spotlight), `/?temps` (current-temps map) — dev park
-  modes.
+  `/?panel=city` (7-day spotlight), `/?temps` (current-temps map),
+  `/?outlook=day1|day2|day3` (categorical outlook + its corner card) — dev
+  park modes.
+- To render a past outlook (risk days on a quiet day), intercept
+  `/api/spc/dayNotlk_<hz>.lyr.geojson` in puppeteer and respond with
+  `https://www.spc.noaa.gov/products/outlook/archive/YYYY/dayNotlk_YYYYMMDD_HHMM_<hz>.lyr.geojson`
+  (Day 1 1630, Day 2 1730, Day 3 0730). Pre-2025 files hatch with `SIGN`,
+  not `CIG1` — rewrite the label to exercise the intensity tags.
 
 ## Cleanup gotcha
 
