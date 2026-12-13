@@ -14,9 +14,13 @@
 // holds no local state worth preserving, so a clean reload is the most reliable
 // recovery there is. It's rate-limited via localStorage so a reload can never
 // loop, and skipped while the machine knows it's offline.
+import { fetchWithTimeout } from './net.js';
+
 const feeds = new Map(); // name → { pollMs, critical, lastAttempt, lastOk }
+const bootAt = Date.now();
 
 const WATCHDOG_TICK_MS = 30_000;
+const BEACON_MS = 60_000;
 const RELOAD_MIN_GAP_MS = 15 * 60 * 1000;
 const RELOAD_KEY = 'wx-watchdog-reload-at';
 
@@ -95,4 +99,24 @@ export function startWatchdog() {
       console.warn(`[watchdog] non-critical loop "${name}" silent for ${Math.round(silent / 60000)} min`);
     }
   }, WATCHDOG_TICK_MS);
+}
+
+// The one failure the in-page watchdog can't fix: the browser's own network
+// stack wedges (2026-12-13 — every fetch failed for 3 h while the box reached
+// every upstream fine). Loops kept attempting, so it looked like an upstream
+// outage, and a reload would need the same dead network anyway. So report
+// outward instead: POST alerts freshness to the page server every minute, and
+// deploy/data-watchdog.sh restarts the stream when the reports stop or say
+// stale while the box itself can reach NWS. Prod builds only (serve.js).
+export function startBeacon() {
+  setInterval(() => {
+    const f = feeds.get('alerts');
+    const alertsAgeMs = Date.now() - (f?.lastOk || bootAt);
+    fetchWithTimeout('/beacon', {
+      timeoutMs: 10_000,
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ alertsAgeMs }),
+    }).catch(() => { /* the silence is the signal */ });
+  }, BEACON_MS);
 }

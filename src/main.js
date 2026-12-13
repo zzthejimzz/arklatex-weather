@@ -59,7 +59,7 @@ import { createReplaySource } from './data/replay.js';
 import { loadPopulationGrid } from './data/population.js';
 import { createPrecipScout } from './data/precip-scout.js';
 import { boundsToLeaflet, geometryBounds } from './utils/geometry.js';
-import { track, startWatchdog } from './utils/health.js';
+import { track, startWatchdog, startBeacon } from './utils/health.js';
 import { createStatusChip } from './ui/status-chip.js';
 import { startSoakMonitor } from './utils/soak.js';
 import { radarCacheSize } from './map/radar-loop.js';
@@ -328,6 +328,7 @@ async function boot() {
   );
 
   if (!visualTest) startWatchdog();
+  if (!visualTest && import.meta.env.PROD) startBeacon();
   if (params.has('soak')) {
     startSoakMonitor({ map, extras: { imgCache: radarCacheSize } });
   }

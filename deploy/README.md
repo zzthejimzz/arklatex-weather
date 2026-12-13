@@ -9,7 +9,8 @@ ever stop changing.
 ```
 VPS ── arklatex-serve.service   node deploy/serve.js (dist + SPC proxy :8080)
    ├── arklatex-stream.service  deploy/stream.sh = Xvfb → Chromium → ffmpeg → RTMP
-   └── arklatex-watchdog.timer  deploy/watchdog.sh every 2 min (frozen-frame check)
+   ├── arklatex-watchdog.timer  deploy/watchdog.sh every 2 min (frozen-frame check)
+   └── arklatex-data-watchdog.timer  deploy/data-watchdog.sh every 2 min (stale-data check)
 ```
 
 ## 0. Prerequisites (things only you can do)

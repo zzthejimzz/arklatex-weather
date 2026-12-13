@@ -1,0 +1,6 @@
+[Unit]
+Description=ArkLaTex stale-data watchdog (oneshot; scheduled by timer)
+
+[Service]
+Type=oneshot
+ExecStart=/opt/arklatex/deploy/data-watchdog.sh

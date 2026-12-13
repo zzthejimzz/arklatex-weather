@@ -29,6 +29,12 @@ const HOST_HEADERS = {
     'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
   },
 };
+// Last data-freshness report from the broadcast page (health.js startBeacon).
+// In memory only — deploy/data-watchdog.sh reads it back via GET /beacon and
+// holds off while serve_uptime_s is too short for a report to have arrived.
+const startedAt = Date.now();
+let beacon = null; // { at, alertsAgeMs }
+
 const PROXY_TTL_MS = 5 * 60 * 1000;
 const proxyCache = new Map(); // url → { at, status, type, body }
 
@@ -88,6 +94,31 @@ const server = createServer(async (req, res) => {
 
   if (u.pathname === '/proxy.php') {
     return handleProxy(req, res, u.searchParams.get('url') || '');
+  }
+
+  if (u.pathname === '/beacon') {
+    if (req.method === 'POST') {
+      let raw = '';
+      req.on('data', c => { if (raw.length < 1024) raw += c; });
+      req.on('end', () => {
+        let ms = NaN;
+        try { ms = Number(JSON.parse(raw).alertsAgeMs); } catch { /* junk body */ }
+        if (Number.isFinite(ms)) beacon = { at: Date.now(), alertsAgeMs: ms };
+        res.writeHead(204).end();
+      });
+      req.on('error', () => res.writeHead(400).end());
+      return;
+    }
+    // Plain key=value lines so the bash watchdog can parse them; -1 = no
+    // report yet. Alerts age is extrapolated past the last report.
+    const now = Date.now();
+    const s = ms => Math.round(ms / 1000);
+    res.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end([
+      `serve_uptime_s=${s(now - startedAt)}`,
+      `beacon_age_s=${beacon ? s(now - beacon.at) : -1}`,
+      `alerts_age_s=${beacon ? s(beacon.alertsAgeMs + now - beacon.at) : -1}`,
+    ].join('\n') + '\n');
+    return;
   }
 
   if (u.pathname === '/nowplaying') {

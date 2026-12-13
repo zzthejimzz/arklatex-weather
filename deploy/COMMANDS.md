@@ -12,6 +12,7 @@ assume you're either SSH'd in or running them via `ssh arklatex-contabo '...'`.
 arklatex-serve.service     node deploy/serve.js (dist + SPC proxy :8080)
 arklatex-stream.service    deploy/stream.sh = Xvfb -> Chromium -> ffmpeg -> RTMP
 arklatex-watchdog.timer    deploy/watchdog.sh every 2 min (frozen-frame check)
+arklatex-data-watchdog.timer  deploy/data-watchdog.sh every 2 min (stale-data check)
 arklatex-thumbnail.timer   scripts/thumbnail.js 5:30 AM / noon / 6 PM CT (YouTube thumbnail + title; thumbnail/README.md)
 ```
 
@@ -25,7 +26,8 @@ Local: commit + push to `main` as usual. Then rebuild and restart on the VPS:
 ssh arklatex-contabo 'cd /opt/arklatex && git pull --ff-only && npm ci && npm run build && systemctl restart arklatex-stream'
 ```
 
-- `serve.js` reads `dist/` per request — no restart needed for that part.
+- `serve.js` reads `dist/` per request — no restart needed for that part
+  (but a change to `serve.js` itself needs `systemctl restart arklatex-serve`).
 - Restarting `arklatex-stream` just reloads Chromium; expect a **~15s blip**
   on the live YouTube feed.
 - `deploy/stream.sh` and `deploy/watchdog.sh` must stay executable
@@ -73,6 +75,27 @@ Running it twice in a row on a healthy stream must **not** trigger a
 restart (the clock overlay ticks, so frame hashes differ — that's expected
 and fine).
 
+### Stale-data watchdog
+
+`deploy/data-watchdog.sh` (every 2 min) catches the page animating fine
+while its fetches all fail (2026-12-13: 3 h of "data as of 11:33 PM").
+The page POSTs its alerts freshness to `serve.js` every minute; the script
+restarts the stream when those reports stop for 10 min, or alerts are 20+
+min stale while the box itself can fetch NWS. 30-min cooldown, max 3
+restarts per 6 h, emails via the healthcheck relay. See what it sees
+(read-only):
+
+```bash
+ssh arklatex-contabo 'curl -s localhost:8080/beacon'
+```
+
+Running the script by hand **can** restart the stream if data is stale;
+prefix `DRY_RUN=1` to see the decision only:
+
+```bash
+ssh arklatex-contabo 'DRY_RUN=1 bash /opt/arklatex/deploy/data-watchdog.sh'
+```
+
 ## 5. Config changes (`/etc/arklatex.env`)
 
 ```bash
@@ -119,6 +142,7 @@ move.
 ssh arklatex-contabo 'journalctl -u arklatex-stream -n 200 --no-pager'
 ssh arklatex-contabo 'journalctl -u arklatex-serve -n 200 --no-pager'
 ssh arklatex-contabo 'journalctl -u arklatex-watchdog -n 50 --no-pager'
+ssh arklatex-contabo 'journalctl -u arklatex-data-watchdog -n 50 --no-pager'
 ```
 
 ## 9. 12-hour archive cap
