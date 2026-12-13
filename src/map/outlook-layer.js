@@ -12,8 +12,13 @@ import { summarizeOutlook } from '../utils/outlook-summary.js';
 // Opacity of the whole outlook pane. Features paint opaque inside it, so
 // nested tiers (MRGL under SLGT under ENH…) keep SPC's exact colors and only
 // the finished stack blends with the basemap.
-const AMBIENT_OPACITY = 0.25;
+// Ambient fills are just a tint — at any strength that reads as color over
+// the dark basemap they drown the radar. On their own they went muddy
+// (Slight's yellow → tan, Marginal → gray-olive), so the tier color lives in
+// a full-strength outline instead (outlookLine pane).
+const AMBIENT_OPACITY = 0.16;
 const EMPHASIZED_OPACITY = 0.85;
+const AMBIENT_LINE_WEIGHT = 3;
 const REFRESH_MS = 15 * 60 * 1000;
 
 export function createOutlookLayer(map, geo) {
@@ -23,6 +28,11 @@ export function createOutlookLayer(map, geo) {
   const pane = map.getPane('outlook');
   pane.style.zIndex = 400;
   pane.style.pointerEvents = 'none';
+  // Ambient tier outlines, unfaded, just above the tint and still under radar.
+  map.createPane('outlookLine');
+  const linePane = map.getPane('outlookLine');
+  linePane.style.zIndex = 401;
+  linePane.style.pointerEvents = 'none';
 
   const hull = { type: 'Polygon', coordinates: [geo.hull] };
   const summarize = (data, hazard) => summarizeOutlook(data, hazard, hull);
@@ -52,16 +62,30 @@ export function createOutlookLayer(map, geo) {
     // painting now would resurrect the layer under someone else's fills.
     if (myGen !== gen) return null;
 
-    const next = L.geoJSON(data, {
+    const filter = f => emphasize || hazard !== 'cat' || normalizeLabel(f) !== 'TSTM';
+    // On air each tier gets its full SPC fill + outline. Ambient: fill only
+    // here (the tint), and the outline drawn separately in the tier's bright
+    // fill color — SPC's dark stroke colors (#005500, #DDAA00) vanish on the
+    // dark basemap.
+    const fills = L.geoJSON(data, {
       pane: 'outlook',
       interactive: false,
-      filter: f => emphasize || hazard !== 'cat' || normalizeLabel(f) !== 'TSTM',
-      // Ambient keeps hairline edges; on air each tier gets its full SPC outline.
+      filter,
       style: f => {
         const s = styleForFeature(hazard, f);
-        return emphasize ? s : { ...s, weight: 1 };
+        return emphasize ? s : { ...s, stroke: false };
       },
     });
+    const next = emphasize ? fills : L.layerGroup([fills, L.geoJSON(data, {
+      pane: 'outlookLine',
+      interactive: false,
+      filter,
+      style: f => {
+        const s = styleForFeature(hazard, f);
+        const bright = s.fillColor?.startsWith('#') ? s.fillColor : s.color;
+        return { ...s, fill: false, color: bright, weight: AMBIENT_LINE_WEIGHT, opacity: 1 };
+      },
+    })]);
 
     if (layer) layer.remove();
     pane.style.opacity = emphasize ? EMPHASIZED_OPACITY : AMBIENT_OPACITY;
