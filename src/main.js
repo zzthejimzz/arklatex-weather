@@ -122,6 +122,7 @@ async function boot() {
   const banner = createBanner(document.getElementById('banner'));
   const popup = createPopup(document.getElementById('popup-root'));
   const precipScout = createPrecipScout(geo, { latestMask: radar.latestMask });
+  if (import.meta.env.DEV) window.__scout = precipScout; // verification hook
 
   // Shared surface observations: the ticker's temp strip and the director's
   // current-temps map mode read the same feed.

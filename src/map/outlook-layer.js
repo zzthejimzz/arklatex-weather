@@ -12,11 +12,13 @@ import { summarizeOutlook } from '../utils/outlook-summary.js';
 // Opacity of the whole outlook pane. Features paint opaque inside it, so
 // nested tiers (MRGL under SLGT under ENH…) keep SPC's exact colors and only
 // the finished stack blends with the basemap.
-// Ambient fills are just a tint — at any strength that reads as color over
-// the dark basemap they drown the radar. On their own they went muddy
-// (Slight's yellow → tan, Marginal → gray-olive), so the tier color lives in
-// a full-strength outline instead (outlookLine pane).
-const AMBIENT_OPACITY = 0.16;
+// Ambient (regular radar shots) is a chosen compromise: an exact SPC match
+// needs the emphasized ~85%, where light green/yellow echoes vanish into the
+// Marginal/Slight fills; a faint tint keeps the radar clean but reads
+// tan/olive. Half strength keeps the hues recognizable and light rain
+// readable, and a full-strength outline (outlookLine pane) carries the exact
+// tier color.
+const AMBIENT_OPACITY = 0.5;
 const EMPHASIZED_OPACITY = 0.85;
 const AMBIENT_LINE_WEIGHT = 3;
 const REFRESH_MS = 15 * 60 * 1000;

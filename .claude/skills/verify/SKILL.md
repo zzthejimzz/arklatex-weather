@@ -61,6 +61,9 @@ if the owning process is `node`; port 5173 may be Jim's own dev server).
   basemaps are `Object.values(__map._layers).filter(l => l.getMaplibreMap)`.
   For camera-move visuals, record with CDP `Page.startScreencast` — the
   headless glide runs ~4 s instead of 2.4 s, so sample by timestamp.
+- `window.__scout` (dev server only) — the precip scout: `get()` = echo
+  clusters, `dry()` = true only once a complete scan found none (drives the
+  satellite overview + "Radar is quiet" caption).
 - `window.__health()` — per-feed freshness (lastAttempt/lastOk) from the
   health registry. First check when something looks dead.
 - Chip state: `document.getElementById('mode-chip')` innerText + className

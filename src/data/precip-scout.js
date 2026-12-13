@@ -60,6 +60,11 @@ function loadTile(url) {
  */
 export function createPrecipScout(geo, { latestMask } = {}) {
   let pois = [];
+  // Whether `pois` reflects a complete scan. Until the first one lands (a few
+  // seconds after boot), or after a failed scan or missing tiles, an empty
+  // list means "don't know", not "dry" — the overview used to air "Radar is
+  // quiet" over live storms on every page load.
+  let known = false;
   const hull = { type: 'Polygon', coordinates: [geo.hull] };
 
   async function scan() {
@@ -75,11 +80,13 @@ export function createPrecipScout(geo, { latestMask } = {}) {
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
 
       const jobs = [];
+      let missing = 0;
       for (let x = x0; x <= x1; x++) {
         for (let y = y0; y <= y1; y++) {
           jobs.push(
             loadTile(`${BASE}/${ZOOM}/${x}/${y}.png?_scout=${Date.now()}`).then(img => {
               if (img) ctx.drawImage(img, (x - x0) * 256, (y - y0) * 256);
+              else missing++;
             }),
           );
         }
@@ -151,14 +158,17 @@ export function createPrecipScout(geo, { latestMask } = {}) {
       }
 
       pois = clusters.sort((a, b) => b.weight - a.weight).slice(0, MAX_POIS);
+      known = missing === 0;
     } catch (err) {
       // Canvas taint / network — just means no precip tours this cycle.
       console.warn('[precip-scout] scan failed:', err);
       pois = [];
+      known = false;
     }
   }
 
   scan();
   setInterval(scan, SCAN_MS);
-  return { get: () => pois };
+  // dry(): true only when a complete scan found no echo clusters.
+  return { get: () => pois, dry: () => known && pois.length === 0 };
 }

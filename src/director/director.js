@@ -1416,7 +1416,7 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
     // Nothing on radar: an overview of the bare basemap is dead air. Put the
     // live GOES-East GeoColor frame under the (still running) radar loop —
     // true color by day, clouds over city lights at night.
-    const dry = precipScout && precipScout.get().length === 0;
+    const dry = precipScout?.dry();
     const sat = dry ? satelliteLayer?.show('geocolor') : null;
     if (sat) {
       outlookLayer.hide(); // full-frame imagery — risk fills bleeding through read as color cast
