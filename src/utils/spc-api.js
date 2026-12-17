@@ -7,13 +7,11 @@ import { fetchWithTimeout } from './net.js';
 const IS_DEV = import.meta.env.DEV;
 
 const SPC_OUTLOOK  = 'https://www.spc.noaa.gov/products/outlook';
-const SPC_EXTENDED = 'https://www.spc.noaa.gov/products/exper/day4-8';
 const SPC_FIREWX   = 'https://www.spc.noaa.gov/products/fire_wx';
 const WPC_ERO      = 'https://www.wpc.ncep.noaa.gov/exper/eromap/geojson';
 
 const DEV_BASES = {
   [SPC_OUTLOOK]:  '/api/spc',
-  [SPC_EXTENDED]: '/api/spc-ext',
   [SPC_FIREWX]:   '/api/spc-fire',
   [WPC_ERO]:      '/api/wpc-ero',
 };
@@ -38,11 +36,13 @@ const FILES = {
     cat:  'day3otlk_cat.lyr.geojson',
     prob: 'day3otlk_prob.lyr.geojson', // any-severe probability — Day 3 has no per-hazard split
   },
-  day4: { base: SPC_EXTENDED, prob: 'day4prob.lyr.geojson' },
-  day5: { base: SPC_EXTENDED, prob: 'day5prob.lyr.geojson' },
-  day6: { base: SPC_EXTENDED, prob: 'day6prob.lyr.geojson' },
-  day7: { base: SPC_EXTENDED, prob: 'day7prob.lyr.geojson' },
-  day8: { base: SPC_EXTENDED, prob: 'day8prob.lyr.geojson' },
+  // Days 4–8 moved next to Days 1–3 on 2026-12-02 (the old exper/day4-8
+  // files froze then). Any-severe probability only, 15% and 30% tiers.
+  day4: { base: SPC_OUTLOOK, prob: 'day4otlk_prob.lyr.geojson' },
+  day5: { base: SPC_OUTLOOK, prob: 'day5otlk_prob.lyr.geojson' },
+  day6: { base: SPC_OUTLOOK, prob: 'day6otlk_prob.lyr.geojson' },
+  day7: { base: SPC_OUTLOOK, prob: 'day7otlk_prob.lyr.geojson' },
+  day8: { base: SPC_OUTLOOK, prob: 'day8otlk_prob.lyr.geojson' },
 };
 
 const TTL_MS = 15 * 60 * 1000;
@@ -53,15 +53,11 @@ function buildUrl(base, file) {
   return `/proxy.php?url=${encodeURIComponent(`${base}/${file}`)}`;
 }
 
-export function isExtendedDay(day) {
-  return ['day4', 'day5', 'day6', 'day7', 'day8'].includes(day);
-}
-
 export async function fetchOutlook(day, hazard = 'cat') {
   const entry = FILES[day];
   if (!entry) throw new Error(`Unknown day: ${day}`);
 
-  const file = isExtendedDay(day) ? entry.prob : entry[hazard];
+  const file = entry[hazard];
   if (!file) throw new Error(`No file for ${day}/${hazard}`);
 
   const key = `${day}:${file}`;

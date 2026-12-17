@@ -89,11 +89,6 @@ export default defineConfig({
         // geojson (200, zero bytes) — force the uncompressed file.
         headers: { 'accept-encoding': 'identity' },
       },
-      '/api/spc-ext': {
-        target: 'https://www.spc.noaa.gov',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/api\/spc-ext/, '/products/exper/day4-8'),
-      },
       '/api/spc': {
         target: 'https://www.spc.noaa.gov',
         changeOrigin: true,

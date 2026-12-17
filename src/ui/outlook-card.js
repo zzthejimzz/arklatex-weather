@@ -41,7 +41,7 @@ export async function peekThreats(outlookLayer, day) {
 
 // The convective day runs 12Z–12Z: the date 12 h before EXPIRE is the
 // calendar day it covers in Central time.
-function outlookDate(info) {
+export function outlookDate(info) {
   const t = Date.parse(info?.expire ?? '');
   return isNaN(t) ? null : formatDate(new Date(t - 12 * 3600_000));
 }

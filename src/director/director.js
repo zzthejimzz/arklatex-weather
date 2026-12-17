@@ -48,7 +48,8 @@ import { formatDate } from '../utils/time.js';
 import { heatAlert } from '../data/heat.js';
 import { freezeAlert } from '../data/freeze.js';
 import { icon } from '../ui/icons.js';
-import { createOutlookCard, peekThreats } from '../ui/outlook-card.js';
+import { createOutlookCard, peekThreats, outlookDate } from '../ui/outlook-card.js';
+import { CATEGORICAL } from '../utils/map-colors.js';
 
 const TOUR_DWELL_MS = 25_000;
 const OVERVIEW_DWELL_MS = 30_000;
@@ -316,6 +317,11 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
     for (const [hz, name] of hazardStops) plan.push({ type: 'outlook', day: 'day2', hazard: hz, label: `${name} Threat — Day 2`, dwell: busy ? 9_000 : 12_000 });
     if (instabilityFeed) plan.push({ type: 'instability', day: 2, dwell: busy ? 12_000 : 16_000 });
     plan.push({ type: 'outlook', day: 'day3', label: 'Day 3 Convective Outlook', dwell: busy ? 10_000 : 15_000 });
+    // Days 4–8 are an any-severe probability only (15% / 30%). Each self-skips
+    // like the hazard stops unless an area touches the region — most laps air
+    // none, and a quiet Days 1–3 doesn't skip them (a Day 7 area is the
+    // heads-up that quiet card would otherwise bury).
+    for (const n of [4, 5, 6, 7, 8]) plan.push({ type: 'outlook', day: `day${n}`, hazard: 'prob', extended: true, label: `${icon('storm')} Day ${n} Severe Outlook`, dwell: busy ? 10_000 : 14_000 });
     // Quiet-day depth, in "now → recent past → next 3 days → the week" order:
     // current temps, rainfall totals + the drought picture (a natural pair:
     // who got rain, who still needs it), the regional 3-day outlook, one city's 7 days.
@@ -1252,7 +1258,7 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
         return;
       }
       case 'outlook': {
-        if (quietOutlookLap && (step.hazard || step.day !== 'day1')) return advance();
+        if (quietOutlookLap && !step.extended && (step.hazard || step.day !== 'day1')) return advance();
         touring = null;
         popup.hide();
         alertsLayer.highlight(null);
@@ -1286,6 +1292,16 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
             const legend = info.legend
               .map(m => `<span class="sw" style="background:${m.color}"></span>${m.label}`)
               .join(' ');
+            if (step.extended) {
+              // SPC's Days 4–8 tiers line up with the categorical scale:
+              // 15% ≈ Slight (Level 2), 30% ≈ Enhanced (Level 3).
+              const date = outlookDate(info);
+              const tiers = info.legend
+                .map(m => `<span class="sw" style="background:${m.color}"></span>${m.label} ≈ ${m.label === '30%' ? `${CATEGORICAL.ENH.label} (Level 3 of 5)` : `${CATEGORICAL.SLGT.label} (Level 2 of 5)`}`)
+                .join(' &nbsp; ');
+              showChip(`${step.label}${date ? ` · ${date}` : ''}<span class="sub">Highest locally: <b style="color:${info.worst.color}">${info.worst.label}</b> chance of severe storms within 25 mi of a point</span><span class="sub">${tiers} &nbsp;·&nbsp; SPC</span>`);
+              return;
+            }
             const sig = info.sig ? ' &nbsp;·&nbsp; hatched: intense potential' : '';
             showChip(`${step.label}<span class="sub">Highest locally: <b style="color:${info.worst.color}">${info.worst.label}</b> chance within 25 mi of a point</span><span class="sub">${legend}${sig} &nbsp;·&nbsp; SPC</span>`);
             return;
