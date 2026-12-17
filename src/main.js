@@ -134,6 +134,7 @@ async function boot() {
   // Quiet-day map modes: GOES satellite imagery, MRMS rainfall totals
   // (self-scanning), and the weekly U.S. Drought Monitor picture.
   const satelliteLayer = createSatelliteLayer(map, geo);
+  if (import.meta.env.DEV) window.__sat = satelliteLayer; // verification hook
   const rainfallLayer = createRainfallLayer(map, geo);
   const droughtSource = createDroughtSource(geo);
   if (!visualTest) droughtSource.start();

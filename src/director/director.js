@@ -979,7 +979,8 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
         if (!ch) return advance();
         outlookLayer.hide(); // full-frame imagery — risk fills bleeding through read as color cast
         outlookHidden = true;
-        showChip(`${icon('satellite')} ${ch.label}<span class="sub">${ch.sub} · GOES-East${ch.gibs ? ' · past 2 hours' : ''}</span>`);
+        const span = !ch.spanMin ? '' : ch.spanMin >= 120 ? ' · past 2 hours' : ch.spanMin >= 90 ? ` · past ${ch.spanMin} min` : ' · past hour';
+        showChip(`${icon('satellite')} ${ch.label}<span class="sub">${ch.sub} · GOES-East${span}</span>`);
         fly(regionBounds);
         dwellUntil = Date.now() + FLY_MS + step.dwell;
         return;
@@ -1430,10 +1431,11 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
     touring = null;
     hideChip(); // clear any lingering detail card (e.g. the velocity key) before the wide shot
     // Nothing on radar: an overview of the bare basemap is dead air. Put the
-    // live GOES-East GeoColor frame under the (still running) radar loop —
-    // true color by day, clouds over city lights at night.
+    // GOES-East GeoColor loop under the (still running) radar loop — daylight
+    // only: its night blend is near-black with city lights and read on air as
+    // a dead feed, so after dark the overview stays the plain radar map.
     const dry = precipScout?.dry();
-    const sat = dry ? satelliteLayer?.show('geocolor') : null;
+    const sat = dry && satelliteLayer?.airable('geocolor') ? satelliteLayer.show('geocolor') : null;
     if (sat) {
       outlookLayer.hide(); // full-frame imagery — risk fills bleeding through read as color cast
       outlookHidden = true;

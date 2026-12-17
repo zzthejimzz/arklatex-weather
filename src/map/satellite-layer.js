@@ -46,10 +46,14 @@ const DAY_BUFFER_MS = 45 * 60 * 1000;
 const GEOCOLOR_MIN_ELEV = 20;
 const GIBS_LAG_MS = 50 * 60 * 1000;
 
-// Loop shape: 12 frames = the last 2 hours. Hard cuts, not crossfades —
+// Loop shape: 12 frames = the last 2 hours. A day-only loop trims to its
+// daylit frames (newest back), and airs only with at least MIN_DAY_FRAMES —
+// an hour of motion — so it isn't limited to the few hours a whole 2-hour
+// loop clears the elevation gate. Hard cuts, not crossfades —
 // cloud fields jump 10 minutes per frame, so a blend just ghosts them, and a
 // cut costs the software renderer nothing.
 const LOOP_FRAMES = 12;
+const MIN_DAY_FRAMES = 7;
 const STEP_MS = 10 * 60 * 1000;
 const FRAME_MS = 500;
 const HOLD_NEWEST_MS = 1800;
@@ -103,27 +107,39 @@ export function createSatelliteLayer(map, geo) {
 
   const gibsOk = (ch) => latest.get(ch.gibs)?.time != null;
 
-  // Every frame of a day-only GIBS loop must be daylit: check the oldest and
-  // newest frame times (elevation is single-peaked over a day, so the ends
-  // bound the middle) at every corner of the region.
+  // Daylit frames of a day-only GIBS loop, newest back: stops at the first
+  // frame not daylit at every corner of the region (0 when even the newest
+  // isn't — the night blend is near-black with city lights).
   const corners = [[s, w], [s, e], [n, w], [n, e]];
-  function loopDaylit(ch) {
-    const newest = latest.get(ch.gibs)?.time ?? Date.now() - GIBS_LAG_MS;
-    return [newest, newest - (LOOP_FRAMES - 1) * STEP_MS].every(t =>
-      corners.every(([lat, lon]) => sunElevation(new Date(t), lat, lon) >= GEOCOLOR_MIN_ELEV));
+  const daylitAt = t => corners.every(([lat, lon]) => sunElevation(new Date(t), lat, lon) >= GEOCOLOR_MIN_ELEV);
+  const newestTime = ch => latest.get(ch.gibs)?.time ?? Date.now() - GIBS_LAG_MS;
+  function daylitFrames(ch, newest = newestTime(ch)) {
+    let n = 0;
+    while (n < LOOP_FRAMES && daylitAt(newest - n * STEP_MS)) n++;
+    return n;
+  }
+  // Loop depth on air: day-only loops trim to their daylit frames. Shots that
+  // air GeoColor whatever the hour (a tropical system from space) get the
+  // full loop when there aren't enough — a night loop beats a night still.
+  function loopFrames(ch, newest) {
+    const d = ch.dayOnly ? daylitFrames(ch, newest) : LOOP_FRAMES;
+    return d >= MIN_DAY_FRAMES ? d : LOOP_FRAMES;
   }
 
   // Channels airable right now — the director rotates through these. Day-only
-  // channels drop out after dark (GeoColor only once its whole loop is daylit,
-  // ~noon–4 pm CST in December); a GIBS loop that failed its last probe
-  // airs as its IEM still instead.
+  // channels drop out after dark (GeoColor needs an hour of daylit frames,
+  // ~11:30 am–3:30 pm CST in December, 9 am–6 pm in June); a GIBS loop that
+  // failed its last probe airs as its IEM still instead.
   function channels() {
     const day = isDaylight();
     return CHANNELS
       .filter(c => c.rotation !== false)
       .map(c => (c.gibs && !gibsOk(c) ? CHANNELS.find(f => f.key === c.fallback) : c))
-      .filter(c => c && (!c.dayOnly || (c.gibs ? loopDaylit(c) : day)));
+      .filter(c => c && (!c.dayOnly || (c.gibs ? daylitFrames(c) >= MIN_DAY_FRAMES : day)));
   }
+
+  // True when `key` itself (not its IEM fallback) can air right now.
+  const airable = key => channels().some(c => c.key === key);
 
   // Map motion gate (same idea as the radar loop): no frame cuts and no new
   // frame layers while the camera is flying — the software renderer is busy.
@@ -191,7 +207,7 @@ export function createSatelliteLayer(map, geo) {
       if (loop !== l) return;
     }
     // Oldest → newest; the `default` layer already on air is the last frame.
-    for (let i = LOOP_FRAMES - 1; i >= 1; i--) {
+    for (let i = loopFrames(ch, t) - 1; i >= 1; i--) {
       const iso = new Date(t - i * STEP_MS).toISOString().replace('.000Z', 'Z');
       const lyr = makeLayer(gibsUrl(ch.gibs, ch.level, iso), ch).addTo(map);
       setVisible(lyr, false);
@@ -245,7 +261,7 @@ export function createSatelliteLayer(map, geo) {
       if (t < 1) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
-    return channel;
+    return channel.gibs ? { ...channel, spanMin: loopFrames(channel, newestTime(channel)) * STEP_MS / 60_000 } : channel;
   }
 
   function hide() {
@@ -255,5 +271,5 @@ export function createSatelliteLayer(map, geo) {
     loop = null;
   }
 
-  return { show, hide, channels };
+  return { show, hide, channels, airable };
 }
