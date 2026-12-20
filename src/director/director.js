@@ -867,6 +867,10 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
         forecastPanel?.hide();
         dwellUntil = Date.now() + FLY_MS + step.dwell;
         const myShot = dwellUntil;
+        // Clean up front, like the outlook stops: resetRadarMode() just put
+        // radar and warnings back, and a skip leaves the previous outlook
+        // holding until the next tick — with live echoes over it otherwise.
+        cleanMap();
         (async () => {
           // Gate on SPC before painting (same peek-then-paint as the hazard
           // stops): fuel without a Marginal+ risk is a non-story, and a skip
@@ -879,7 +883,6 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
           outlookCard.hide();
           outlookLayer.hide(); // risk fills run the same green→red ramp
           outlookHidden = true;
-          cleanMap();
           const legend = instabilityLayer.show(f)
             .map(m => `<span class="sw" style="background:${m.color}"></span>${m.label}`)
             .join(' ');
