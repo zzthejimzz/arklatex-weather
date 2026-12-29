@@ -46,6 +46,27 @@ export function outlookDate(info) {
   return isNaN(t) ? null : formatDate(new Date(t - 12 * 3600_000));
 }
 
+// Threat rows for a risk day, ranked: highest level first, ties keep
+// tornado → wind → hail. `top` is the leading level; `standout` is false
+// when every threat ties. Shared with the social graphic's copy.
+export function rankThreats(cat, threats) {
+  const level = cat.worst.order;
+  const rows = threats.map(({ hz, info }) => {
+    const t = THREATS[hz];
+    const prob = info?.worst?.prob ?? null;
+    const sig = !!info?.sig;
+    // The hatch flag is region-wide, not tied to the top polygon — never
+    // let it rank a threat above the day's own headline, and only tag
+    // threats at Enhanced level or higher (where SPC draws hatching).
+    const raw = prob ? ((sig && t.sig[prob]) || t.levels[prob] || 0) : 0;
+    return { hz, t, prob, level: Math.min(raw, level), sig, missing: !info };
+  });
+  const top = Math.max(0, ...rows.map(r => r.level));
+  const standout = rows.some(r => r.level < top);
+  rows.sort((a, b) => b.level - a.level);
+  return { rows, top, standout };
+}
+
 function pips(level) {
   return `<span class="oc-pips">${TIERS.map((t, i) =>
     `<i${i < level ? ` style="background:${TIERS[level - 1].fill}"` : ''}></i>`).join('')}</span>`;
@@ -69,21 +90,8 @@ export function createOutlookCard() {
     const n = day.slice(3);
     const date = outlookDate(cat);
 
-    const rows = threats.map(({ hz, info }) => {
-      const t = THREATS[hz];
-      const prob = info?.worst?.prob ?? null;
-      const sig = !!info?.sig;
-      // The hatch flag is region-wide, not tied to the top polygon — never
-      // let it rank a threat above the day's own headline, and only tag
-      // threats at Enhanced level or higher (where SPC draws hatching).
-      const raw = prob ? ((sig && t.sig[prob]) || t.levels[prob] || 0) : 0;
-      return { t, prob, level: Math.min(raw, level), sig, missing: !info };
-    });
-    // Highest level first; ties keep tornado → wind → hail.
     // The leaders get a highlight — unless every threat ties.
-    const top = Math.max(0, ...rows.map(r => r.level));
-    const standout = rows.some(r => r.level < top);
-    rows.sort((a, b) => b.level - a.level);
+    const { rows, top, standout } = rankThreats(cat, threats);
     const rowHtml = rows.map(r => `
       <div class="oc-threat${r.level === 0 ? ' none' : ''}${standout && r.level > 0 && r.level === top ? ' main' : ''}">
         <span class="oc-ico">${icon(r.t.icon)}</span>
