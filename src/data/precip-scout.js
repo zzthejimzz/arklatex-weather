@@ -9,22 +9,22 @@
 // the loop's mask grid so it never "tracks precip" the radar isn't showing.
 import { pointInGeometry } from '../utils/geometry.js';
 import { nearestPlace } from '../map/cities.js';
-import { ptypeWetNear } from '../map/radar-loop.js';
+import { ptypeNear } from '../map/radar-loop.js';
 
-const BASE = 'https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913';
+export const RADAR_TILES = 'https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913';
 const ZOOM = 7;
 const CELL_DEG = 0.2;
 const MIN_CLUSTER_WEIGHT = 60; // ignore drizzle/speckle-only areas
 const SCAN_MS = 5 * 60 * 1000;
 const MAX_POIS = 3;
 
-const lon2tile = (lon, z) => Math.floor(((lon + 180) / 360) * 2 ** z);
-const lat2tile = (lat, z) => {
+export const lon2tile = (lon, z) => Math.floor(((lon + 180) / 360) * 2 ** z);
+export const lat2tile = (lat, z) => {
   const r = (lat * Math.PI) / 180;
   return Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 2 ** z);
 };
-const tile2lon = (x, z) => (x / 2 ** z) * 360 - 180;
-const tile2lat = (y, z) => {
+export const tile2lon = (x, z) => (x / 2 ** z) * 360 - 180;
+export const tile2lat = (y, z) => {
   const n = Math.PI - (2 * Math.PI * y) / 2 ** z;
   return (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
 };
@@ -39,7 +39,7 @@ function pixelWeight(r, g, b) {
   return 0.15;                                  // weak returns / clutter
 }
 
-function loadTile(url) {
+export function loadTile(url) {
   return new Promise(resolve => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
@@ -84,7 +84,7 @@ export function createPrecipScout(geo, { latestMask } = {}) {
       for (let x = x0; x <= x1; x++) {
         for (let y = y0; y <= y1; y++) {
           jobs.push(
-            loadTile(`${BASE}/${ZOOM}/${x}/${y}.png?_scout=${Date.now()}`).then(img => {
+            loadTile(`${RADAR_TILES}/${ZOOM}/${x}/${y}.png?_scout=${Date.now()}`).then(img => {
               if (img) ctx.drawImage(img, (x - x0) * 256, (y - y0) * 256);
               else missing++;
             }),
@@ -112,10 +112,12 @@ export function createPrecipScout(geo, { latestMask } = {}) {
           const wgt = pixelWeight(data[o], data[o + 1], data[o + 2]);
           if (wgt < 0.5) continue;
           const lon = lonLeft + (lonRight - lonLeft) * (px / width);
-          if (mask && ptypeWetNear(mask, lon, lat) === false) continue; // clutter, not precip
+          const type = mask ? ptypeNear(mask, lon, lat) : null;
+          if (type === false) continue; // clutter, not precip
           const key = `${Math.floor(lon / CELL_DEG)},${Math.floor(lat / CELL_DEG)}`;
-          const cell = cells.get(key) ?? { weight: 0, lonSum: 0, latSum: 0 };
+          const cell = cells.get(key) ?? { weight: 0, lonSum: 0, latSum: 0, snow: 0 };
           cell.weight += wgt;
+          if (type === 'snow') cell.snow += wgt;
           cell.lonSum += lon * wgt;
           cell.latSum += lat * wgt;
           cells.set(key, cell);
@@ -129,7 +131,7 @@ export function createPrecipScout(geo, { latestMask } = {}) {
       for (const [key, cell] of entries) {
         if (used.has(key)) continue;
         const [ci, cj] = key.split(',').map(Number);
-        let weight = 0, lonSum = 0, latSum = 0;
+        let weight = 0, lonSum = 0, latSum = 0, snow = 0;
         for (let di = -1; di <= 1; di++) {
           for (let dj = -1; dj <= 1; dj++) {
             const nk = `${ci + di},${cj + dj}`;
@@ -137,6 +139,7 @@ export function createPrecipScout(geo, { latestMask } = {}) {
             if (!nc || used.has(nk)) continue;
             used.add(nk);
             weight += nc.weight;
+            snow += nc.snow;
             lonSum += nc.lonSum;
             latSum += nc.latSum;
           }
@@ -152,6 +155,7 @@ export function createPrecipScout(geo, { latestMask } = {}) {
           center: [lon, lat],
           bounds: [lon - 0.55, lat - 0.45, lon + 0.55, lat + 0.45],
           weight,
+          snow: snow >= weight / 2, // mostly snow on the precip-type grid
           place,
           placeLabel: place.label,
         });

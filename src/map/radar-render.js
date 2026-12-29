@@ -17,6 +17,9 @@ for (const [dbz, r, g, b] of N0Q_LUT) {
   if (!RGB_TO_DBZ.has(k) || dbz > RGB_TO_DBZ.get(k)) RGB_TO_DBZ.set(k, dbz);
 }
 
+// Exact dBZ of a raw n0q pixel, or undefined for a color outside the table.
+export const n0qDbz = (r, g, b) => RGB_TO_DBZ.get((r << 16) | (g << 8) | b);
+
 // ---- broadcast palettes ------------------------------------------------------
 // Tuned against the grey basemap (land #595959). Alpha scales with intensity:
 // drizzle stays translucent so towns read through it, cores go near-solid.

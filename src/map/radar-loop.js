@@ -39,6 +39,9 @@ const MASK_PX = 2048; // long side; ~0.8 km/px over the wide region ≈ MRMS's 1
 const MASK_SNOW_RGB = (200 << 16) | (200 << 8) | 200; // legend "S"; every other color is rain or hail
 const N0Q_META = 'https://mesonet.agron.iastate.edu/data/gis/images/4326/USCOMP/n0q_0.json';
 const MERC = 20037508.342789244;
+const WIDE_MASK_BOUNDS = L.latLngBounds([[22, -128], [51.5, -64]]);
+const WIDE_MAX_Z = 5; // tile zoom of the national shot
+const WIDE_HOLD_MS = 8 * 60 * 1000; // about one idle lap
 const FRAME_LAG_MIN = OFFSETS.map((o) => (o ? parseInt(o.slice(2), 10) : 0));
 
 const mercX = (lon) => (lon * MERC) / 180;
@@ -71,21 +74,28 @@ async function loadPtypeGrid(bounds, time) {
   return { cls, w, h, minx, maxy, mpp };
 }
 
-// Is MRMS showing precipitation at (or within `slop` grid px of) a point?
-// null when the point is outside the grid — callers treat that as unknown.
-export function ptypeWetNear(grid, lon, lat, slop = 2) {
+// What is MRMS showing at (or within `slop` grid px of) a point: 'snow', 'rain',
+// or false for dry. The most common class nearby wins. null when the point is
+// outside the grid — callers treat that as unknown.
+export function ptypeNear(grid, lon, lat, slop = 2) {
   const gx = Math.floor((mercX(lon) - grid.minx) / grid.mpp);
   const gy = Math.floor((grid.maxy - mercY(lat)) / grid.mpp);
   if (gx < 0 || gy < 0 || gx >= grid.w || gy >= grid.h) return null;
+  let rain = 0;
+  let snow = 0;
   for (let dy = -slop; dy <= slop; dy++) {
     const y = gy + dy;
     if (y < 0 || y >= grid.h) continue;
     for (let dx = -slop; dx <= slop; dx++) {
       const x = gx + dx;
-      if (x >= 0 && x < grid.w && grid.cls[y * grid.w + x] !== 0) return true;
+      if (x < 0 || x >= grid.w) continue;
+      const cls = grid.cls[y * grid.w + x];
+      if (cls === PTYPE_SNOW) snow++;
+      else if (cls === PTYPE_RAIN) rain++;
     }
   }
-  return false;
+  if (!rain && !snow) return false;
+  return snow > rain ? 'snow' : 'rain';
 }
 
 // Nearest-sample the class grid into a tile's padded source square. Pixels
@@ -332,7 +342,7 @@ const SmoothRadarLayer = L.GridLayer.extend({
     const url = (x, y) =>
       this._url.replace('{z}', z).replace('{x}', ((x % n) + n) % n).replace('{y}', y);
     const S = 256 + 2 * pad;
-    const maskP = this._getMask(); // same promise for every tile of this frame
+    const maskP = this._getMask(z); // same promise for every tile of this frame
 
     // Center tile + all 8 neighbors (HTTP cache makes the overlap ~free —
     // each neighbor is also some other tile's center). Only the center is
@@ -415,18 +425,23 @@ export function createRadarLoop(map, { lowPower = false, maskBounds = null } = {
   // rejects even 3–4 parallel GetMaps. A failure resolves to null (unmasked)
   // and stays that way until the next refresh.
   const ptypeBeat = track('radar-ptype', { pollMs: REFRESH_MS });
-  let masks = OFFSETS.map(() => null);
+  // Two sets: the regional grid, and a coarser national one that only exists
+  // around a national radar shot (warmWide), so ordinary days fetch no extra.
+  const newMasks = () => OFFSETS.map(() => null);
+  const region = { bounds: maskBounds, masks: newMasks() };
+  const wide = { bounds: WIDE_MASK_BOUNDS, masks: newMasks() };
+  let wideUntil = 0;
   let maskQueue = anchorReady;
-  function queueMasks() {
+  function queueMasks(set) {
+    const { masks } = set;
     for (let i = OFFSETS.length - 1; i >= 0; i--) {
       if (masks[i]) continue;
-      const gen = masks;
       ptypeBeat.attempt();
-      const p = maskQueue.then(() => loadPtypeGrid(maskBounds, maskTime(i))).then(
+      const p = maskQueue.then(() => loadPtypeGrid(set.bounds, maskTime(i))).then(
         (grid) => {
           ptypeBeat.ok();
           const f = frames[i];
-          if (gen === masks && f._maskMissed) {
+          if (set.masks === masks && f._maskMissed) {
             f._maskMissed = false;
             f.refreshInPlace(); // some tiles painted unmasked while this was in flight
           }
@@ -441,10 +456,18 @@ export function createRadarLoop(map, { lowPower = false, maskBounds = null } = {
       maskQueue = p;
     }
   }
-  function getMask(i) {
+  function maskFrom(set, i) {
     if (!maskBounds) return Promise.resolve(null);
-    if (!masks[i]) queueMasks();
-    return masks[i];
+    if (!set.masks[i]) queueMasks(set);
+    return set.masks[i];
+  }
+  const getMask = (i, z) => maskFrom(z <= WIDE_MAX_Z && Date.now() < wideUntil ? wide : region, i);
+
+  // Load the national grids ahead of a national shot, and keep them current
+  // through refreshes until it has had time to air. Resolves to the newest.
+  function warmWide() {
+    wideUntil = Date.now() + WIDE_HOLD_MS;
+    return maskFrom(wide, OFFSETS.length - 1);
   }
 
   // All frames stay on the map at opacity 0 so their tiles are loaded and
@@ -455,7 +478,7 @@ export function createRadarLoop(map, { lowPower = false, maskBounds = null } = {
       opacity: 0,
       maxZoom: MAX_ZOOM,
       outputScale,
-      getMask: () => getMask(i),
+      getMask: (z) => getMask(i, z),
       // Keep the already-painted grid and let Leaflet transform it for the
       // duration of a camera flight. Each frame is a costly 9-image + blur
       // pipeline; rebuilding seven grids at every crossed integer zoom was
@@ -544,11 +567,13 @@ export function createRadarLoop(map, { lowPower = false, maskBounds = null } = {
     await syncAnchor();
     ts = Date.now();
     imgCache.clear(); // URLs just changed — everything cached is stale
-    masks = OFFSETS.map(() => null);
+    region.masks = newMasks();
+    wide.masks = newMasks();
     frames.forEach((f, i) => {
       f._maskMissed = false;
       f.setUrl(url(i, ts));
     });
+    if (Date.now() < wideUntil) maskFrom(wide, 0);
   }, REFRESH_MS);
 
   // Warm the tiles for a fly destination while the camera is still in the
@@ -592,7 +617,7 @@ export function createRadarLoop(map, { lowPower = false, maskBounds = null } = {
 
   // The newest frame's MRMS grid (or null): lets the precip scout ignore the
   // same clutter the loop hides, without a second NOAA request.
-  const latestMask = () => getMask(OFFSETS.length - 1);
+  const latestMask = () => maskFrom(region, OFFSETS.length - 1);
 
-  return { prewarm, setDim, setHidden, latestMask };
+  return { prewarm, setDim, setHidden, latestMask, warmWide };
 }

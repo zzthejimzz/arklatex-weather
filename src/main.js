@@ -45,6 +45,10 @@ import { createPopup } from './ui/warning-popup.js';
 import { createTicker } from './ui/ticker.js';
 import { createInstabilitySource } from './data/instability.js';
 import { createInstabilityLayer } from './map/instability-layer.js';
+import { createTempGrid } from './data/temp-grid.js';
+import { createTempFieldLayer } from './map/temp-field-layer.js';
+import { createNationalSource } from './data/national.js';
+import { createNationalLayer } from './map/national-layer.js';
 import { createForecastPanel } from './ui/forecast-panel.js';
 import { createOutlookCard, peekThreats } from './ui/outlook-card.js';
 import { createCityForecasts } from './data/forecast.js';
@@ -190,6 +194,13 @@ async function boot() {
   if (!visualTest) instabilitySource.start();
   const instabilityLayer = createInstabilityLayer(map);
 
+  // Quiet-day looks: the color temperature map (now + a 24-hour loop, off the
+  // same model grid), and a national radar pull-back.
+  const tempGrid = createTempGrid(instabilitySource, obsSource);
+  const tempField = createTempFieldLayer(map);
+  const nationalSource = createNationalSource({ latestMask: radar.warmWide });
+  const nationalLayer = createNationalLayer(map, L.latLngBounds(boundsToLeaflet(geo.bbox)).getCenter());
+
   // Daily climate almanac: normals + records for the climate cities.
   const almanacSource = createAlmanacSource();
   if (!visualTest) almanacSource.start();
@@ -309,6 +320,7 @@ async function boot() {
     pollenLayer, pollenFeed: pollenSource, auroraFeed: auroraSource,
     eclipseFeed: eclipseSource, warningsYtdFeed: warningsYtdSource, warningsYtdLayer,
     instabilityLayer, instabilityFeed: instabilitySource,
+    tempField, tempGrid, nationalLayer, nationalFeed: nationalSource,
   });
 
   // The chip renders itself from the health registry on its own clock — a
@@ -342,6 +354,10 @@ async function boot() {
   if (cam) {
     const [lat, lon, z] = cam.split(',').map(Number);
     map.setView([lat, lon], z);
+  } else if (params.has('stop')) {
+    // Dev-only: ?stop=overview / temp-loop / national / … holds one idle stop
+    // on air. Waits for a quiet map, as the rotation would.
+    director.air(params.get('stop'));
   } else if (params.has('lsr')) {
     // Dev-only: park on the newest storm report with its card + highlighted
     // pin — checks the report visuals without waiting out the director.

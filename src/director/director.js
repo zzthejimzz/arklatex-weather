@@ -40,8 +40,10 @@ import { isTourable, announces } from './scoring.js';
 import { track } from '../utils/health.js';
 import { formatInches, legendHtml } from '../map/rainfall-layer.js';
 import { metricOf, cpcDir } from '../map/cpc-layer.js';
-import { dewColor } from '../map/temps-layer.js';
+import { dewColor, tempColor } from '../map/temps-layer.js';
+import { PRECIP_COLORS } from '../map/temp-field-layer.js';
 import { capeColor } from '../map/instability-layer.js';
+import { PRECIP_MIN_MM } from '../data/temp-grid.js';
 import { nearestPlaceLabel } from '../map/cities.js';
 import { dewLabel } from '../utils/dewpoint.js';
 import { formatDate } from '../utils/time.js';
@@ -106,6 +108,18 @@ const GULF_WATCH_DWELL_MS = 14_000;
 const HEAT_WARNING_INTERVAL = 6;
 const HEAT_WARNING_DWELL_MS = 16_000;
 
+// Next-24-hours temperature loop: one pass per airing, a hard step per hour.
+const TEMP_LOOP_HOURS = 24;
+const TEMP_LOOP_START_MS = FLY_MS + 1_600; // land and read "now" before it moves
+const TEMP_LOOP_STEP_MS = 850;
+const TEMP_LOOP_HOLD_MS = 3_000;
+const TEMP_LOOP_DWELL_MS = TEMP_LOOP_START_MS - FLY_MS + TEMP_LOOP_HOURS * TEMP_LOOP_STEP_MS + TEMP_LOOP_HOLD_MS;
+const NATIONAL_MAX_ZOOM = 5.4; // keeps radar on z5 tiles, where the national precip-type grid applies
+
+const ctClock = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', weekday: 'short', hour: 'numeric' });
+const swatch = (color, label) => `<span class="sw" style="background:${color}"></span>${label}`;
+const listNames = (list, n) => list.slice(0, n).map(s => s.name).join(', ');
+
 // Year-to-date warnings & watches gets more than the single once-a-lap stop
 // almanac/UV/AQI/pollen each get — it's woven back through the rest of the
 // lap so it shows up several times, not just once.
@@ -128,7 +142,7 @@ function dwellFor(alert, base) {
   return base;
 }
 
-export function createDirector({ map, alertsLayer, outlookLayer, popup, forecastPanel, regionBounds, precipScout, radar, reportsLayer, precipFocusLayer, reportsFeed, mcdLayer, mcdFeed, tempsLayer, windLayer, obsFeed, velocityLayer, satelliteLayer, rainfallLayer, droughtLayer, droughtFeed, eroLayer, eroFeed, firewxLayer, firewxFeed, tropicalLayer, tropicalFeed, tropicalStormLayer, tropicalStormFeed, buoycamCard, buoycamFeed, riverLayer, riverFeed, cpcLayer, cpcFeed, almanacFeed, frostFeed, uvFeed, aqiFeed, pollenLayer, pollenFeed, auroraFeed, eclipseFeed, warningsYtdFeed, warningsYtdLayer, instabilityLayer, instabilityFeed }) {
+export function createDirector({ map, alertsLayer, outlookLayer, popup, forecastPanel, regionBounds, precipScout, radar, reportsLayer, precipFocusLayer, reportsFeed, mcdLayer, mcdFeed, tempsLayer, windLayer, obsFeed, velocityLayer, satelliteLayer, rainfallLayer, droughtLayer, droughtFeed, eroLayer, eroFeed, firewxLayer, firewxFeed, tropicalLayer, tropicalFeed, tropicalStormLayer, tropicalStormFeed, buoycamCard, buoycamFeed, riverLayer, riverFeed, cpcLayer, cpcFeed, almanacFeed, frostFeed, uvFeed, aqiFeed, pollenLayer, pollenFeed, auroraFeed, eclipseFeed, warningsYtdFeed, warningsYtdLayer, instabilityLayer, instabilityFeed, tempField, tempGrid, nationalLayer, nationalFeed }) {
   const chipEl = document.getElementById('outlook-chip');
   const outlookCard = createOutlookCard();
   const wideBounds = regionBounds.pad(1.6); // ERO/fire weather outlook shots need the multi-state pattern
@@ -175,6 +189,34 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
   // risk: it airs one "no severe risk" card for all three, and the rest of
   // this lap's outlook stops (Day 2/3, hazard probabilities, storm fuel) skip.
   let quietOutlookLap = false;
+  // Whether Day 1 is known to carry no Marginal+ risk here. null until SPC
+  // answers — unknown is not quiet.
+  let day1Clear = null;
+  let overviewShowedTemps = false; // the lap's overview was the temperature map
+  let loopTimer = null; // 24-hour temperature loop stepping
+
+  // Nothing happening: complete dry radar scan, no alert on the map, no severe
+  // risk today. The temperature field and the national shot only air on this —
+  // any real weather gets the plain map back.
+  const quiet = () => !!precipScout?.dry() && day1Clear === true && !active.some(a => a.geometry);
+
+  // What sits behind a shot that isn't about the map: the color temperature
+  // field on a quiet day, otherwise the ambient Day 1 outlook. `chips` false
+  // leaves the town chips off (shots with their own). Returns whether the
+  // field is up.
+  function backdrop(kind = 'tempF', { chips = true } = {}) {
+    const f = quiet() ? tempGrid?.now(kind) : null;
+    if (!f) {
+      outlookLayer.show('day1');
+      return false;
+    }
+    outlookLayer.hide();
+    outlookHidden = true;
+    tempField.show(f);
+    if (chips) tempsLayer?.show(obsFeed?.get() ?? []);
+    return true;
+  }
+
   let buoyIdx = 0; // buoy camera rotation — next nearby buoy each visit
   let almIdx = 0;  // almanac city rotation — next city each idle cycle
   let frostIdx = 0; // frost/growing-season city rotation — next city each idle cycle
@@ -220,6 +262,7 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
   }
 
   function advance() {
+    outlookLayer.peek('day1', 'cat').then(info => { if (info) day1Clear = !(info.worst?.order >= 1); });
     // 1. New warnings pre-empt everything. Announce-only alerts (CONSIDERABLE
     //    flash flood warnings) get this one tour framed wide, then fall back
     //    to the idle plan.
@@ -271,6 +314,8 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
       idlePlan = buildIdlePlan();
       idleIdx = 0;
     }
+    // The national scan takes up to half a minute; start it a few stops early.
+    if (quiet() && idlePlan.slice(idleIdx, idleIdx + 5).some(s => s.type === 'national')) nationalFeed.prepare();
     runIdleStep(idlePlan[idleIdx++]);
   }
 
@@ -327,6 +372,11 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
     // who got rain, who still needs it), the regional 3-day outlook, one city's 7 days.
     const obs = obsFeed?.get() ?? [];
     if (obs.length >= 6) plan.push({ type: 'temps', dwell: busy ? 15_000 : 22_000 });
+    // Both judge the moment when they come up (quiet map, data in) and skip
+    // otherwise, so a lap planned at boot, before the first radar scan, still
+    // carries them.
+    if (tempGrid) plan.push({ type: 'temp-loop', dwell: TEMP_LOOP_DWELL_MS });
+    if (nationalFeed) plan.push({ type: 'national', dwell: 24_000 });
     // Feels-like right after temps, but only when it's a story: heat index
     // hitting 100°+ or wind chill 25°- somewhere, and actually diverging from
     // the plain temp (otherwise it's the temps shot with a different title).
@@ -568,6 +618,9 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
   let outlookHidden = false;
   function resetRadarMode({ keepCard = false } = {}) {
     if (velTimer) { clearTimeout(velTimer); velTimer = null; }
+    if (loopTimer) { clearTimeout(loopTimer); loopTimer = null; }
+    tempField?.hide();
+    nationalLayer?.hide();
     if (!keepCard) outlookCard.hide();
     velocityLayer?.hide();
     radar?.setDim(false);
@@ -610,7 +663,7 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
     resetRadarMode({ keepCard: (step.type === 'outlook' && step.hazard) || step.type === 'instability' });
     if (step.type !== 'report') reportsLayer?.highlight(null);
     if (step.type !== 'mcd') mcdLayer?.highlight(null);
-    if (step.type !== 'temps' && step.type !== 'feels' && step.type !== 'dewpoint') tempsLayer?.hide();
+    tempsLayer?.hide(); // stops that want the chips put them back up in the same task
     if (step.type !== 'wind') windLayer?.hide();
     if (step.type !== 'river') riverLayer?.hide();
     if (step.type !== 'pollen') pollenLayer?.hide();
@@ -638,7 +691,7 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
         popup.hide();
         alertsLayer.highlight(null);
         hideChip();
-        outlookLayer.show('day1');
+        backdrop();
         if (!forecastPanel?.ready()) return advance();
         dwellUntil = Date.now() + FLY_MS + step.dwell;
         const myShot = dwellUntil;
@@ -662,7 +715,7 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
         popup.hide();
         alertsLayer.highlight(null);
         hideChip();
-        outlookLayer.show('day1');
+        backdrop();
         if (!forecastPanel?.showCity(spotIdx++)) return advance();
         fly(regionBounds);
         dwellUntil = Date.now() + FLY_MS + step.dwell;
@@ -675,7 +728,7 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
         popup.hide();
         alertsLayer.highlight(null);
         hideChip();
-        outlookLayer.show('day1');
+        backdrop();
         const cities = almanacFeed?.get() ?? [];
         if (!cities.length) return advance();
         const c = cities[almIdx++ % cities.length];
@@ -692,7 +745,7 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
         popup.hide();
         alertsLayer.highlight(null);
         hideChip();
-        outlookLayer.show('day1');
+        backdrop();
         const cities = frostFeed?.get() ?? [];
         if (!cities.length) return advance();
         const c = cities[frostIdx++ % cities.length];
@@ -708,7 +761,7 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
         popup.hide();
         alertsLayer.highlight(null);
         hideChip();
-        outlookLayer.show('day1');
+        backdrop();
         const cities = uvFeed?.get() ?? [];
         if (!cities.length) return advance();
         const c = cities[uvIdx++ % cities.length];
@@ -724,7 +777,7 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
         popup.hide();
         alertsLayer.highlight(null);
         hideChip();
-        outlookLayer.show('day1');
+        backdrop();
         const cities = aqiFeed?.get() ?? [];
         if (!cities.length) return advance();
         const c = cities[aqiIdx++ % cities.length];
@@ -741,7 +794,7 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
         popup.hide();
         alertsLayer.highlight(null);
         hideChip();
-        outlookLayer.show('day1');
+        backdrop('tempF', { chips: false });
         const cities = pollenFeed?.get() ?? [];
         if (!cities.length) return advance();
         const c = cities[pollenIdx++ % cities.length];
@@ -758,7 +811,7 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
         popup.hide();
         alertsLayer.highlight(null);
         hideChip();
-        outlookLayer.show('day1');
+        backdrop();
         if (!forecastPanel?.showAurora(auroraFeed?.get())) return advance();
         fly(regionBounds);
         dwellUntil = Date.now() + FLY_MS + step.dwell;
@@ -772,7 +825,7 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
         popup.hide();
         alertsLayer.highlight(null);
         hideChip();
-        outlookLayer.show('day1');
+        backdrop();
         if (!forecastPanel?.showEclipse(eclipseFeed?.get())) return advance();
         fly(regionBounds);
         dwellUntil = Date.now() + FLY_MS + step.dwell;
@@ -786,7 +839,7 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
         popup.hide();
         alertsLayer.highlight(null);
         hideChip();
-        outlookLayer.show('day1');
+        backdrop();
         const heat = heatAlert(active);
         if (!heat || !forecastPanel?.showHeat(heat)) return advance();
         fly(regionBounds);
@@ -805,7 +858,7 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
         popup.hide();
         alertsLayer.highlight(null);
         hideChip();
-        outlookLayer.show('day1');
+        backdrop();
         const freeze = freezeAlert(active);
         if (!freeze || !forecastPanel?.showFreeze(freeze)) return advance();
         fly(regionBounds);
@@ -840,7 +893,7 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
         popup.hide();
         alertsLayer.highlight(null);
         hideChip();
-        outlookLayer.show('day1');
+        backdrop();
         if (!forecastPanel?.showSun()) return advance();
         fly(regionBounds);
         dwellUntil = Date.now() + FLY_MS + step.dwell;
@@ -853,7 +906,7 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
         popup.hide();
         alertsLayer.highlight(null);
         hideChip();
-        outlookLayer.show('day1');
+        backdrop();
         if (!forecastPanel?.showMoon()) return advance();
         fly(regionBounds);
         dwellUntil = Date.now() + FLY_MS + step.dwell;
@@ -895,13 +948,85 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
         })();
         return;
       }
-      case 'temps': {
+      case 'temp-loop': {
+        // Rebuilt from the grid now — the plan may be minutes old, and so may
+        // the quiet spell that earned the stop.
+        const frames = tempGrid?.forecast(TEMP_LOOP_HOURS);
+        const winter = frames && tempGrid.winter(frames);
+        if (!frames || !(quiet() || winter)) return advance();
         touring = null;
         popup.hide();
         alertsLayer.highlight(null);
         forecastPanel?.hide();
-        outlookLayer.show('day1');
-        tempsLayer?.show(obsFeed?.get() ?? []);
+        outlookLayer.hide();
+        outlookHidden = true;
+        cleanMap(); // a forecast map — live echoes would be the wrong hour
+        const towns = frames.flatMap(f => f.towns.map(t => ({ ...t, time: f.time })));
+        const low = towns.reduce((a, b) => (b.tempF < a.tempF ? b : a));
+        const high = towns.reduce((a, b) => (b.tempF > a.tempF ? b : a));
+        const local = frames.flatMap(f => f.inRegion.map(k => f.values[k]));
+        const key = { label: 'forecast', span: [Math.min(...local), Math.max(...local)] };
+        const has = type => frames.some(f => f.precip?.[type].some(v => v >= PRECIP_MIN_MM));
+        const legend = [has('rain') && swatch(PRECIP_COLORS.rain, 'Rain'), has('snow') && swatch(PRECIP_COLORS.snow, 'Snow'),
+          has('snow') && has('rain') && swatch(PRECIP_COLORS.mix, 'Mix'), has('ice') && swatch(PRECIP_COLORS.ice, 'Freezing rain')].filter(Boolean).join(' ');
+        const extreme = (label, t) => `${label}: <b style="color:${tempColor(t.tempF)}">${t.tempF}°</b> ${t.city}, ${ctClock.format(t.time)}`;
+        showChip(`${icon('clock')} Next 24 Hours<div class="loop-clock"><b></b><span><i></i></span></div>` +
+          `<span class="sub">${extreme('Coldest', low)} &nbsp;·&nbsp; ${extreme('Warmest', high)}</span>` +
+          (winter ? `<span class="sub winter">${icon(winter.type === 'Snow' ? 'snow' : 'ice')} ${winter.type} possible ${winter.place}, ${ctClock.format(winter.time)}</span>` : '') +
+          `<span class="sub">${legend ? `${legend} &nbsp;·&nbsp; ` : ''}HRRR/GFS model</span>`);
+        const clockEl = chipEl?.querySelector('.loop-clock b');
+        const barEl = chipEl?.querySelector('.loop-clock i');
+        const put = (i) => {
+          tempField.show(frames[i], key);
+          tempsLayer?.update(frames[i].towns);
+          if (clockEl) clockEl.textContent = i ? ctClock.format(frames[i].time) : 'Now';
+          if (barEl) barEl.style.transform = `scaleX(${i / (frames.length - 1)})`;
+          if (i < frames.length - 1) loopTimer = setTimeout(() => put(i + 1), i ? TEMP_LOOP_STEP_MS : TEMP_LOOP_START_MS);
+        };
+        tempsLayer?.show(frames[0].towns);
+        put(0);
+        fly(regionBounds);
+        dwellUntil = Date.now() + FLY_MS + step.dwell;
+        return;
+      }
+      case 'national': {
+        const natl = nationalFeed?.get();
+        if (!natl || !quiet()) return advance(); // dry nationwide, scan failed, or weather showed up here
+        touring = null;
+        popup.hide();
+        alertsLayer.highlight(null);
+        forecastPanel?.hide();
+        outlookLayer.hide(); // the national risk areas are their own story
+        outlookHidden = true;
+        const bounds = L.latLngBounds(nationalFeed.bounds);
+        nationalLayer.show(natl, Math.min(map.getBoundsZoom(bounds), NATIONAL_MAX_ZOOM));
+        const { rain, snow, warned } = natl;
+        const lines = [];
+        if (rain.length) {
+          // Lead with the strongest echoes; without any, the most widespread rain.
+          const peak = rain.reduce((a, b) => (b.heavy > a.heavy ? b : a));
+          const heavy = peak.heavy >= 6;
+          const lead = heavy ? peak : rain[0];
+          const rest = rain.filter(r => r !== lead);
+          lines.push(`${heavy ? 'Heaviest rain' : 'Most rain'}: <b>${lead.name}</b>${rest.length ? ` · also ${listNames(rest, 3)}` : ''}`);
+        }
+        if (snow.length) lines.push(`${icon('snow')} Snow: <b>${listNames(snow, 4)}</b>`);
+        if (warned.length) lines.push(`${icon('ice')} Winter storm, ice or blizzard warnings: <b>${warned.slice(0, 8).join(', ')}${warned.length > 8 ? ` +${warned.length - 8} more` : ''}</b>`);
+        showChip(`${icon('radar')} Where’s the Weather?<span class="sub">Dry here in the ArkLaTex — radar across the country</span>` +
+          lines.map(l => `<span class="sub">${l}</span>`).join('') +
+          `<span class="sub">${swatch('#14822a', 'Rain')} ${swatch('#f5e11e', 'Heavy')} ${swatch('#6eaafa', 'Snow')}</span>`);
+        chipEl?.classList.add('left'); // off Florida, onto Mexico
+        fly(bounds, NATIONAL_MAX_ZOOM);
+        dwellUntil = Date.now() + FLY_MS + step.dwell;
+        return;
+      }
+      case 'temps': {
+        if (overviewShowedTemps && quiet()) return advance(); // the overview was this same map
+        touring = null;
+        popup.hide();
+        alertsLayer.highlight(null);
+        forecastPanel?.hide();
+        if (!backdrop()) tempsLayer?.show(obsFeed?.get() ?? []);
         showChip(`${icon('hot')} Current Temperatures<span class="sub">NWS observations</span>`);
         fly(regionBounds);
         dwellUntil = Date.now() + FLY_MS + step.dwell;
@@ -916,6 +1041,7 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
         // Recompute the extreme from live obs — the plan may be minutes old.
         const feels = (obsFeed?.get() ?? []).filter(o => o.feelsF != null);
         if (feels.length < 6) return advance();
+        backdrop('feelsF', { chips: false });
         tempsLayer?.show(feels, 'feelsF');
         const ext = feels.reduce((a, b) =>
           (step.hot ? b.feelsF > a.feelsF : b.feelsF < a.feelsF) ? b : a);
@@ -940,6 +1066,7 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
           (b.gustMph ?? b.windMph) > (a.gustMph ?? a.windMph) ? b : a);
         const peakVal = peak.gustMph ?? peak.windMph;
         if (peakVal < 20) return advance();
+        backdrop('tempF', { chips: false });
         windLayer?.show(winds);
         const gusting = peak.gustMph != null && peak.gustMph > peak.windMph;
         showChip(gusting
@@ -961,6 +1088,7 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
         if (dews.length < 6) return advance();
         const peakDew = Math.max(...dews.map(o => o.dewF));
         if (peakDew < 70 && peakDew > 50) return advance(); // back to everyday humidity
+        backdrop('dewF', { chips: false });
         tempsLayer?.show(dews, 'dewF', dewColor);
         if (peakDew >= 70) {
           const peak = dews.reduce((a, b) => (b.dewF > a.dewF ? b : a));
@@ -1256,7 +1384,7 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
         // label on air is our own ringed town (avoids a duplicate name).
         map.setBasemapLabelsHidden?.(true);
         precipFocusLayer?.show(step.poi.place);
-        showChip(`${icon('radar')} Tracking precipitation<span class="sub">${step.poi.placeLabel}</span>`);
+        showChip(`${icon(step.poi.snow ? 'snow' : 'radar')} Tracking ${step.poi.snow ? 'snow' : 'precipitation'}<span class="sub">${step.poi.placeLabel}</span>`);
         fly(L.latLngBounds(boundsToLeaflet(step.poi.bounds)).pad(0.15), POI_MAX_ZOOM);
         dwellUntil = Date.now() + FLY_MS + step.dwell;
         return;
@@ -1278,6 +1406,19 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
         // warnings back over it while the peek was in flight.
         cleanMap();
         (async () => {
+          // Quiet day, and Days 1–3 all clear: one card over the temperature
+          // map, rather than pulling back to an empty outlook.
+          if (step.day === 'day1' && !step.hazard && quiet()) {
+            const all = await Promise.all(['day1', 'day2', 'day3'].map(d => outlookLayer.peek(d, 'cat')));
+            if (dwellUntil !== myShot) return;
+            if (all.every(r => r && !(r.worst?.order >= 1)) && backdrop()) {
+              quietOutlookLap = true;
+              hideChip();
+              fly(regionBounds);
+              outlookCard.showQuiet(all.map((info, i) => ({ n: String(i + 1), info })));
+              return;
+            }
+          }
           if (step.hazard) {
             // Peek before painting or moving the camera — a threat that
             // exists nationally but not locally must skip without ever
@@ -1436,21 +1577,23 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
     // Nothing on radar: an overview of the bare basemap is dead air. Put the
     // GOES-East GeoColor loop under the (still running) radar loop — daylight
     // only: its night blend is near-black with city lights and read on air as
-    // a dead feed, so after dark the overview stays the plain radar map.
+    // a dead feed, so after dark the temperature field takes the shot.
     const dry = precipScout?.dry();
     const sat = dry && satelliteLayer?.airable('geocolor') ? satelliteLayer.show('geocolor') : null;
     if (sat) {
       outlookLayer.hide(); // full-frame imagery — risk fills bleeding through read as color cast
       outlookHidden = true;
       showChip(`${icon('satellite')} Satellite &amp; Radar<span class="sub">Radar is quiet across the ArkLaTex · GOES-East GeoColor</span>`);
-    } else {
-      outlookLayer.show('day1'); // back to ambient categorical
     }
     popup.hide();
     alertsLayer.highlight(null);
     reportsLayer?.highlight(null);
     mcdLayer?.highlight(null);
     tempsLayer?.hide();
+    // Dry with no satellite (after dark): the temperature field. Otherwise the
+    // ambient categorical outlook.
+    overviewShowedTemps = !sat && backdrop();
+    if (overviewShowedTemps) showChip(`${icon('hot')} Current Temperatures<span class="sub">Radar is quiet across the ArkLaTex · NWS observations + HRRR model</span>`);
     windLayer?.hide();
     riverLayer?.hide();
     pollenLayer?.hide();
@@ -1462,6 +1605,7 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
   function showChip(html) {
     if (!chipEl) return;
     chipEl.innerHTML = html;
+    chipEl.classList.remove('left');
     chipEl.style.display = 'block';
   }
 
@@ -1487,5 +1631,18 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
     }, 1000);
   }
 
-  return { onAlerts, boot, refreshIdlePlan };
+  // Dev: hold one idle stop on air without starting the rotation (main.js ?stop=).
+  function air(type) {
+    if (type === 'national') nationalFeed?.prepare();
+    const step = { type, dwell: 3_600_000 };
+    const t = setInterval(() => {
+      outlookLayer.peek('day1', 'cat').then(info => { if (info) day1Clear = !(info.worst?.order >= 1); });
+      const ready = type === 'national' ? nationalFeed?.get() : tempGrid?.now() && obsFeed?.get().length;
+      if (!quiet() || !ready) return;
+      clearInterval(t);
+      runIdleStep(step);
+    }, 500);
+  }
+
+  return { onAlerts, boot, refreshIdlePlan, air };
 }

@@ -8,6 +8,11 @@
 // bulk shear SPC uses (500 mb sits ~5.5 km up). Open-Meteo has no helicity,
 // so no tornado composites (STP etc.) — CAPE + shear is the honest read.
 //
+// The same request carries the surface temperature / precip hours behind the
+// quiet-day temperature map (data/temp-grid.js, via raw()): Open-Meteo bills by
+// grid point up to 10 variables, so they ride free here and would double the
+// daily quota as a request of their own.
+//
 // One request covers every grid point and the next 48 hours; frame(day) then
 // picks, inside that SPC convective day's window (12Z–12Z), the hour with the
 // most fuel over the region — "how primed is the atmosphere at its peak".
@@ -78,10 +83,11 @@ export function createInstabilitySource(geo) {
     return `${ENDPOINT}?${new URLSearchParams({
       latitude: la.join(','),
       longitude: lo.join(','),
-      hourly: 'cape,wind_speed_10m,wind_direction_10m,wind_speed_500hPa,wind_direction_500hPa',
+      hourly: 'cape,wind_speed_10m,wind_direction_10m,wind_speed_500hPa,wind_direction_500hPa,temperature_2m,dew_point_2m,precipitation,snowfall,weather_code',
       models: 'gfs_seamless',
       forecast_hours: '48',
       wind_speed_unit: 'kn',
+      temperature_unit: 'fahrenheit',
       timeformat: 'unixtime',
     })}`;
   }
@@ -94,6 +100,7 @@ export function createInstabilitySource(geo) {
       const rows = await res.json();
       if (!Array.isArray(rows) || rows.length !== ROWS * COLS) throw new Error('grid size mismatch');
       data = {
+        fetchedAt: Date.now(),
         times: rows[0].hourly.time.map(t => t * 1000),
         pts: rows.map(p => ({
           cape: p.hourly.cape,
@@ -101,6 +108,11 @@ export function createInstabilitySource(geo) {
           d10: p.hourly.wind_direction_10m,
           s500: p.hourly.wind_speed_500hPa,
           d500: p.hourly.wind_direction_500hPa,
+          t: p.hourly.temperature_2m,
+          td: p.hourly.dew_point_2m,
+          pr: p.hourly.precipitation,
+          sn: p.hourly.snowfall,
+          wx: p.hourly.weather_code,
         })),
       };
     } catch (err) {
@@ -149,6 +161,7 @@ export function createInstabilitySource(geo) {
   return {
     start() { poll(); },
     ready: () => data != null,
+    raw: () => data && { ...data, lats, lons, cols: COLS, rows: ROWS, inRegion },
     frame,
   };
 }

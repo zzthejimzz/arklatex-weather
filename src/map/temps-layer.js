@@ -62,6 +62,7 @@ export function rampGradient(lo, hi) {
 export function createTempsLayer(map) {
   const group = L.layerGroup();
   let visible = false;
+  let chips = new Map(); // station id → its <b>, for update()
 
   function setLabelPanes(display) {
     for (const pane of ['cities', 'labels']) {
@@ -75,11 +76,11 @@ export function createTempsLayer(map) {
   // thing), or 'dewF' with `colorFn=dewColor` for the muggy-meter mode.
   function show(obs, key = 'tempF', colorFn = tempColor) {
     group.clearLayers();
+    const markers = [];
     for (const o of obs) {
       const v = o[key];
       if (v == null) continue;
-      group.addLayer(
-        L.marker([o.lat, o.lon], {
+      const marker = L.marker([o.lat, o.lon], {
           pane: 'temps',
           interactive: false,
           keyboard: false,
@@ -92,12 +93,25 @@ export function createTempsLayer(map) {
               </div>`,
             iconSize: [0, 0],
           }),
-        }),
-      );
+        });
+      group.addLayer(marker);
+      markers.push([o.id, marker]);
     }
     group.addTo(map);
+    chips = new Map(markers.map(([id, m]) => [id, m.getElement()?.querySelector('b')]));
     setLabelPanes('none');
     visible = true;
+  }
+
+  // New temperatures on the chips already up (the 24-hour loop's hourly step) —
+  // text only, so nothing is rebuilt or re-laid out.
+  function update(obs) {
+    for (const o of obs) {
+      const b = chips.get(o.id);
+      if (!b) continue;
+      b.textContent = `${o.tempF}°`;
+      b.style.color = tempColor(o.tempF);
+    }
   }
 
   function hide() {
@@ -108,5 +122,5 @@ export function createTempsLayer(map) {
     setLabelPanes('');
   }
 
-  return { show, hide };
+  return { show, update, hide };
 }
