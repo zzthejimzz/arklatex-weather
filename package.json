@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "test:visual": "playwright test tests/visual-regression.spec.js",
     "test:visual:update": "playwright test tests/visual-regression.spec.js --update-snapshots",
+    "test:unit": "node --test tests/youtube-live.test.js",
     "build-geo": "node scripts/build-geo.js",
     "build-radar-lut": "node scripts/build-radar-lut.js",
     "build-precip-lut": "node scripts/build-precip-lut.js"

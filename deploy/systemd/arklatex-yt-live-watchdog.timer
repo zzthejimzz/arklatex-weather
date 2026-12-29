@@ -2,7 +2,7 @@
 Description=Run the ArkLaTex YouTube-liveness watchdog every 3 minutes
 
 [Timer]
-OnBootSec=6min
+OnBootSec=2min
 OnUnitActiveSec=3min
 
 [Install]

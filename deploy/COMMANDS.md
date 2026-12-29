@@ -96,6 +96,23 @@ prefix `DRY_RUN=1` to see the decision only:
 ssh arklatex-contabo 'DRY_RUN=1 bash /opt/arklatex/deploy/data-watchdog.sh'
 ```
 
+### YouTube-liveness watchdog
+
+`deploy/yt-live-watchdog.sh` (every 3 min, first run 2 min after boot) asks
+the YouTube API what the broadcast is doing. If video is arriving but no
+broadcast exists, it creates a **new public one** copied from the last (max
+3 per 6 h), restarts the stream so auto-start fires, and refreshes the
+thumbnail/title. If one exists but hasn't started, it only restarts. When the
+API can't answer it falls back to the public page and quick restarts.
+Needs the `YT_*` credentials in `/etc/arklatex.env`. Read-only status:
+
+```bash
+ssh arklatex-contabo 'cd /opt/arklatex && node --env-file=/etc/arklatex.env scripts/youtube-live.js status'
+```
+
+Running the watchdog script itself is **not** read-only. After changing it:
+`npm run test:unit`. A deploy of it needs no stream restart.
+
 ## 5. Config changes (`/etc/arklatex.env`)
 
 ```bash

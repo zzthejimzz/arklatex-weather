@@ -45,6 +45,15 @@
 # restarted an already-healthy stream. Fix: FAILS_FILE now also stores when
 # it was last incremented, and a gap longer than FAIL_STALE_AFTER resets the
 # streak to start fresh instead of resuming a stale count.
+#
+# 2026-12-29: a VPS reboot ended the broadcast and YouTube never made a new one,
+# so ffmpeg pushed healthy video at nothing and neither restarts nor cold stops
+# could help. The API is now asked first (scripts/youtube-live.js): it isn't
+# bot-walled and can tell "no broadcast exists" (create one, then restart so its
+# auto-start fires) from "exists but hasn't started" (just restart). The page
+# probe and restart ladder below remain for when the API can't answer or no
+# video is reaching YouTube. The page check also moved from "isLive" to
+# "isLiveNow": an upcoming broadcast's waiting room carries "isLive":true too.
 set -euo pipefail
 
 CHANNEL_URL="https://www.youtube.com/@ArkLaTexWeather/live"
@@ -70,6 +79,20 @@ COLD_STOP_WAIT=180        # seconds to sit stopped before restarting (3 min; 10s
 ESCALATION_COOLDOWN=1200  # seconds between escalations (20 min)
 MAX_ESCALATIONS_PER_HOUR=2
 POST_ESCALATION_PROBE_WAIT=90 # seconds to wait before re-probing to confirm recovery
+
+# API repair tier. Creations are counted on disk, not in /run, so a reboot loop
+# can't litter the channel with public videos.
+APP_DIR=/opt/arklatex
+APP_ENV=/etc/arklatex.env
+CREATES_FILE=/var/lib/arklatex/ytlive.creates # epoch timestamp per broadcast created
+MAX_CREATES=3             # per rolling CREATE_WINDOW
+CREATE_WINDOW=21600       # 6 h
+CONFIRM_WAIT=45           # re-check after this long: YouTube may be making its own
+NUDGE_GAP=25              # seconds stopped, so YouTube sees video stop then begin
+NUDGE_COOLDOWN=300
+NUDGES_FILE=/run/arklatex-ytlive.nudges
+ALERT_FILE=/run/arklatex-ytlive.alert
+ALERT_EVERY=3600          # repeat "needs attention" mail at most hourly
 
 log() { echo "yt-live-watchdog: $*"; }
 
@@ -102,7 +125,99 @@ notify() {
   rm -f "$msg"
 }
 
-# --- probe -----------------------------------------------------------------
+# --- ask the API -----------------------------------------------------------
+yt() { timeout 90 node --env-file="$APP_ENV" "$APP_DIR/scripts/youtube-live.js" "$1"; }
+
+alert_hourly() {
+  local t; t=$(date +%s)
+  [ "$((t - $(cat "$ALERT_FILE" 2>/dev/null || echo 0)))" -ge "$ALERT_EVERY" ] || return 0
+  echo "$t" > "$ALERT_FILE"
+  notify "$1"
+}
+
+# Restart with a gap so a waiting broadcast's auto-start fires, then confirm.
+nudge() {
+  local t; t=$(date +%s)
+  if [ "$((t - $(cat "$NUDGES_FILE" 2>/dev/null || echo 0)))" -lt "$NUDGE_COOLDOWN" ]; then
+    log "broadcast is waiting but was nudged recently -- giving it time"
+    return 0
+  fi
+  echo "$t" > "$NUDGES_FILE"
+  log "restarting the stream to trigger the broadcast's auto-start"
+  trap 'systemctl start arklatex-stream.service' EXIT
+  systemctl stop arklatex-stream.service
+  sleep "$NUDGE_GAP"
+  systemctl start arklatex-stream.service
+  trap - EXIT
+  local i s
+  for i in $(seq 1 12); do
+    sleep 10
+    s=$(yt status) || continue
+    if [ "${s%% *}" = live ]; then
+      rm -f "$FAILS_FILE" "$ALERT_FILE"
+      log "channel is live again ($s)"
+      systemctl start --no-block arklatex-thumbnail.service || true
+      notify "[ArkLaTex RECOVERED] YouTube broadcast restored -- live at https://www.youtube.com/watch?v=${s##* }"
+      return 0
+    fi
+  done
+  log "still not live after the restart"
+  alert_hourly "[ArkLaTex CRITICAL] broadcast exists but would not start -- MANUAL ATTENTION NEEDED"
+}
+
+if api=$(yt status); then
+  read -r state ingest _ <<<"$api"
+  if [ "$state" != live ] && [ "$state" != starting ] && [ "$ingest" = active ]; then
+    log "API: $api -- confirming in ${CONFIRM_WAIT}s"
+    sleep "$CONFIRM_WAIT"
+    api=$(yt status) || { log "API stopped answering -- no action"; exit 0; }
+    read -r state ingest _ <<<"$api"
+  fi
+  case "$state:$ingest" in
+    live:*)
+      rm -f "$FAILS_FILE" "$ALERT_FILE"
+      log "channel is live (API) -- ok"
+      exit 0 ;;
+    starting:*)
+      log "broadcast is starting -- no action"
+      exit 0 ;;
+    waiting:active)
+      nudge
+      exit 0 ;;
+    manual:active)
+      log "a broadcast without auto-start is waiting -- leaving it alone"
+      alert_hourly "[ArkLaTex WARNING] not live: a broadcast is set up without auto-start -- press Go Live in YouTube Studio"
+      exit 0 ;;
+    missing:active)
+      now=$(date +%s)
+      made=$(awk -v cutoff=$((now - CREATE_WINDOW)) '$1 >= cutoff' "$CREATES_FILE" 2>/dev/null || true)
+      if [ "$(printf '%s\n' "$made" | grep -c . || true)" -ge "$MAX_CREATES" ]; then
+        log "broadcast missing but $MAX_CREATES were already created recently -- not creating more"
+        alert_hourly "[ArkLaTex CRITICAL] no YouTube broadcast, and the auto-create limit is reached -- MANUAL ATTENTION NEEDED"
+        exit 0
+      fi
+      # Counted before the attempt: a create that errors may still have happened.
+      { printf '%s\n' "$made"; echo "$now"; } | grep -v '^$' > "$CREATES_FILE"
+      if api=$(yt create); then
+        log "create: $api"
+        # A fresh broadcast always needs its own restart, whatever came before.
+        [ "${api%% *}" = waiting ] && { rm -f "$NUDGES_FILE"; nudge; }
+      else
+        log "could not create a broadcast"
+        alert_hourly "[ArkLaTex CRITICAL] no YouTube broadcast and creating one failed -- MANUAL ATTENTION NEEDED"
+      fi
+      exit 0 ;;
+  esac
+  # Not live and no video arriving: a box-side problem, so use the restart ladder.
+  log "API: $api -- no video reaching YouTube"
+  api_not_live=1
+else
+  log "API unavailable -- falling back to the public page"
+  api_not_live=0
+fi
+
+# --- probe the public page (only when the API couldn't answer) --------------
+if [ "$api_not_live" = 0 ]; then
 html=$(curl -sS -A "$UA" -H "Accept-Language: en-US,en;q=0.9" \
          --cookie "CONSENT=YES+1" -m 20 -L "$CHANNEL_URL" 2>/dev/null) || {
   log "probe failed (curl/network error) -- inconclusive, no action"
@@ -127,10 +242,11 @@ if grep -qE 'LOGIN_REQUIRED|Sign in to confirm you|consent\.youtube\.com|/sorry/
   exit 0
 fi
 
-if grep -q '"isLive":true' <<<"$html"; then
+if grep -q '"isLiveNow":true' <<<"$html"; then
   [ -f "$FAILS_FILE" ] && rm -f "$FAILS_FILE"   # healthy: clear the streak
   log "channel is live -- ok"
   exit 0
+fi
 fi
 
 # --- clear "not live": count it --------------------------------------------
@@ -198,7 +314,7 @@ if [ "$count" -ge "$MAX_PER_HOUR" ]; then
 
   recheck=$(curl -sS -A "$UA" -H "Accept-Language: en-US,en;q=0.9" \
               --cookie "CONSENT=YES+1" -m 20 -L "$CHANNEL_URL" 2>/dev/null || true)
-  if grep -q '"isLive":true' <<<"$recheck"; then
+  if grep -q '"isLiveNow":true' <<<"$recheck"; then
     log "cold-stop-wait-restart recovered the stream"
     notify "[ArkLaTex RECOVERED] cold-restart escalation cleared the orphaned broadcast -- channel is live again"
   else
