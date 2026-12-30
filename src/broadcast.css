@@ -624,9 +624,7 @@ path.warn-flash { animation: warnFlash 0.8s ease-in-out infinite; }
 }
 
 /* ─── River gauge pins ──────────────────────────────────────────────── */
-/* Emoji pin ringed in the flood-category color. The gauge driving the shot
-   (the one named in the chip text) gets the same sonar-ring treatment as a
-   visited LSR pin — nothing else "tours" an individual gauge. */
+/* Pin ringed in the flood-category color, at gauges without a chip. */
 .river-marker { background: none; border: none; }
 .river-pin {
   position: relative;
@@ -639,23 +637,6 @@ path.warn-flash { animation: warnFlash 0.8s ease-in-out infinite; }
   box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.55), 0 2px 10px rgba(0, 0, 0, 0.5);
   transition: transform 0.3s ease;
 }
-.river-pin.highlighted {
-  transform: scale(1.4);
-  border-color: #fff;
-  box-shadow: 0 0 0 3px var(--river-color, #fff), 0 0 22px var(--river-color, #fff);
-}
-.river-pin.highlighted::before,
-.river-pin.highlighted::after {
-  content: '';
-  position: absolute;
-  inset: -4px;
-  border-radius: 50%;
-  border: 3px solid var(--river-color, #fff);
-  animation: lsrPulse 2s ease-out infinite;
-  pointer-events: none;
-}
-.river-pin.highlighted::after { animation-delay: 1s; }
-
 /* Report detail card additions (rides on .warn-card) */
 .warn-card-tag {
   font-size: 13px; font-weight: 800; letter-spacing: 0.12em;
@@ -765,22 +746,27 @@ path.warn-flash { animation: warnFlash 0.8s ease-in-out infinite; }
   letter-spacing: 0.04em;
 }
 
-/* Temperature-field legend (map/temp-field-layer.js), top-left of the map. */
-#field-key {
+/* Color keys stacked top-left of the map: temperature field
+   (map/temp-field-layer.js) and radar (ui/radar-key.js). */
+#map-keys {
   position: absolute; left: 20px; top: calc(var(--banner-h) + 16px); z-index: 900;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.map-key {
   width: 250px; padding: 10px 14px 9px;
   background: color-mix(in srgb, var(--bg-card) 90%, transparent);
   border: 1px solid var(--border-card);
   border-radius: 10px;
   display: none;
 }
-#field-key b { display: block; font-size: 15px; font-weight: 700; }
-#field-key b span { color: var(--text-muted); font-weight: 500; }
-#field-key i { display: block; height: 10px; border-radius: 5px; margin: 7px 0 4px; }
-#field-key em {
+.map-key b { display: block; font-size: 15px; font-weight: 700; }
+.map-key b span { color: var(--text-muted); font-weight: 500; }
+.map-key i { display: block; height: 10px; border-radius: 5px; margin: 7px 0 4px; }
+.map-key em {
   display: flex; justify-content: space-between;
   font: 600 13px var(--font-mono); color: var(--text-muted);
 }
+.map-key em + b { margin-top: 9px; }
 
 /* National radar shot (map/national-layer.js) */
 .natl-tag, .natl-home {
@@ -1210,6 +1196,28 @@ path.warn-flash { animation: warnFlash 0.8s ease-in-out infinite; }
 }
 .pollen-day .pd-val { font-size: 44px; font-weight: 800; line-height: 1.1; }
 .pollen-tip { margin-top: 14px; }
+
+/* River Watch page (rides the forecast panel) + river map chips */
+.rv-section { flex: none; margin-top: 12px; }
+.rv-trend { flex: none; margin-top: auto; }
+.rv-mark { font: 700 15px var(--font-mono); }
+.rv-gap { font: 800 17px var(--font-mono); fill: #fff; }
+.rv-axis { font: 600 14px var(--font-mono); fill: var(--text-muted); }
+.rv-key { font: 700 14px var(--font-mono); }
+.rv-head { font-size: 21px; font-weight: 600; line-height: 1.35; }
+.rv-head b { font-weight: 800; color: #fde68a; }
+.alm-now .an-read b small, .river-chip b small { font-size: 0.5em; font-weight: 700; margin-left: 4px; }
+.rv-notes { margin-top: 10px; display: flex; flex-direction: column; gap: 3px; }
+.river-chip b { display: flex; align-items: baseline; }
+.river-chip .rc-place { font-weight: 500; }
+.river-chip.featured {
+  border: 2px solid var(--accent-cyan);
+  background: var(--bg-card);
+  box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.25);
+}
+.rv-arrow { width: 17px; height: 17px; margin-left: 6px; align-self: center; color: var(--text-muted); }
+.rv-arrow.up { color: #fbbf24; }
+.rv-arrow.down { color: #4ade80; }
 
 /* Heat-safety page (rides the forecast panel) */
 .heat-now { margin-bottom: 4px; }

@@ -94,6 +94,21 @@ function fillPalette(pal, stops) {
 fillPalette(RAIN, RAIN_STOPS);
 fillPalette(SNOW, SNOW_STOPS);
 
+// The palettes as CSS colors for the on-air key (ui/radar-key.js), blended over
+// the basemap's land grey so the key matches what the echoes look like there.
+const LAND = 0x59;
+const keyColors = (stops, lo, hi, n = 16) => Array.from({ length: n }, (_, i) => {
+  const [r, g, b, a] = evalStops(stops, lo + ((hi - lo) * i) / (n - 1));
+  return `rgb(${[r, g, b].map(c => Math.round(c * a + LAND * (1 - a))).join(' ')})`;
+});
+export const RAIN_KEY = keyColors(RAIN_STOPS, 18, 65);
+export const SNOW_KEY = keyColors(SNOW_STOPS, 12, 46);
+
+// Each rendered tile reports what it painted on an ECHO_CELLS² grid, so the key
+// can tell what's inside the frame and not just somewhere on the tile.
+export const ECHO_CELLS = 8;
+const ECHO_ALPHA = 90; // fainter than this doesn't read as rain on air
+
 // Dev hook (test-radar.html ?ptype=snow): paint every masked echo as snow so
 // the winter palette can be judged on a rain day.
 let forceSnow = false;
@@ -148,6 +163,7 @@ const MIN_DECODE_DBZ = 5; // ignore clear-air/clutter returns entirely
  * @param {number} radius  box-blur radius in source pixels
  * @param {Uint8Array|null} mask  S×S PTYPE_* classes in the same padded pixel
  *        space, or null to render unmasked (all rain)
+ * @returns {{rain: Uint32Array, snow: Uint32Array}} painted pixels per echo cell
  */
 export function renderRadarTile(padded, pad, out, radius, mask = null) {
   const S = padded.width;
@@ -198,6 +214,7 @@ export function renderRadarTile(padded, pad, out, radius, mask = null) {
   const outData = dst.createImageData(OUT, OUT);
   const o = outData.data;
   const scale = 256 / OUT;
+  const echo = { rain: new Uint32Array(ECHO_CELLS ** 2), snow: new Uint32Array(ECHO_CELLS ** 2) };
 
   for (let oy = 0; oy < OUT; oy++) {
     const sy = pad + (oy + 0.5) * scale - 0.5;
@@ -244,8 +261,13 @@ export function renderRadarTile(padded, pad, out, radius, mask = null) {
       o[oi + 2] = b;
       // soften storm edges: fade by coverage before full opacity kicks in
       o[oi + 3] = c >= 0.5 ? a : Math.round(a * (c - 0.04) * (1 / 0.46));
+      if (o[oi + 3] >= ECHO_ALPHA) {
+        const cell = Math.floor((oy * ECHO_CELLS) / OUT) * ECHO_CELLS + Math.floor((ox * ECHO_CELLS) / OUT);
+        echo[sf > 0.5 ? 'snow' : 'rain'][cell]++;
+      }
     }
   }
 
   dst.putImageData(outData, 0, 0);
+  return echo;
 }

@@ -27,6 +27,7 @@ import { createBuoycamSource } from './data/buoycam.js';
 import { createBuoycamCard } from './ui/buoycam-card.js';
 import { createRiverGaugeLayer } from './map/river-gauge-layer.js';
 import { createRiverGaugeSource } from './data/river-gauges.js';
+import { createRiverWatch } from './data/river-watch.js';
 import { createCpcLayer } from './map/cpc-layer.js';
 import { createCpcSource } from './data/cpc.js';
 import { createAlmanacSource } from './data/almanac.js';
@@ -65,6 +66,7 @@ import { createPrecipScout } from './data/precip-scout.js';
 import { boundsToLeaflet, geometryBounds } from './utils/geometry.js';
 import { track, startWatchdog, startBeacon } from './utils/health.js';
 import { createStatusChip } from './ui/status-chip.js';
+import { createRadarKey } from './ui/radar-key.js';
 import { startSoakMonitor } from './utils/soak.js';
 import { radarCacheSize } from './map/radar-loop.js';
 import {
@@ -116,6 +118,8 @@ async function boot() {
     lowPower: vpsMode,
     maskBounds: L.latLngBounds(boundsToLeaflet(geo.bbox)).pad(1.6),
   });
+  createRadarKey(radar);
+  if (import.meta.env.DEV) window.__radar = radar; // verification hook
   const velocityLayer = createVelocityLayer(map);
   const mcdLayer = createMcdLayer(map);
 
@@ -176,10 +180,11 @@ async function boot() {
   if (!visualTest) buoycamSource.start();
   const buoycamCard = createBuoycamCard(map);
 
-  // NWS river gauge flood status — only airs when a gauge locally is at
-  // action stage or above, or unusually low.
+  // NWS river gauges: the list feed (flood status for the ticker and map pins)
+  // and River Watch (the main rivers' history + forecast).
   const riverSource = createRiverGaugeSource(geo);
-  if (!visualTest) riverSource.start();
+  const riverWatch = createRiverWatch(riverSource);
+  if (!visualTest) { riverSource.start(); riverWatch.start(); }
   const riverLayer = createRiverGaugeLayer(map);
 
   // CPC 6–10 & 8–14 day temperature/precip outlooks — only airs for a product
@@ -313,7 +318,7 @@ async function boot() {
     firewxLayer, firewxFeed: firewxSource, tropicalLayer, tropicalFeed: tropicalSource,
     tropicalStormLayer, tropicalStormFeed: tropicalStormSource,
     buoycamCard, buoycamFeed: buoycamSource,
-    riverLayer, riverFeed: riverSource,
+    riverLayer, riverFeed: riverSource, riverWatch,
     cpcLayer, cpcFeed: cpcSource,
     almanacFeed: almanacSource, frostFeed: frostSource,
     uvFeed: uvSource, aqiFeed: aqiSource,
@@ -485,14 +490,17 @@ async function boot() {
       cpcLayer.show(product, features);
     }, 500);
   } else if (params.has('river')) {
-    // Dev-only: park wide with river gauge pins once a notable reading
-    // arrives, pulsing the worst gauge like the director's shot does.
-    map.fitBounds(regionBounds);
+    // Dev-only: hold the River Watch page. ?river takes the first river in;
+    // ?river=LID waits for that gauge (up to ~6 min for the last ones).
+    const lid = params.get('river');
     const t = setInterval(() => {
-      const gauges = riverSource.get();
-      if (!gauges.length) return;
+      const r = lid ? riverWatch.all().find(v => v.lid === lid && v.obs.length) : riverWatch.next();
+      if (!r || !map.setRiversLit) return;
       clearInterval(t);
-      riverLayer.show(gauges, riverSource.worst().lid);
+      forecastPanel.showRiver(r);
+      map.setRiversLit(true);
+      riverLayer.show(riverWatch.all(), r.lid, riverSource.get());
+      map.fitBounds(regionBounds);
     }, 500);
   } else if (params.has('outlook')) {
     // Dev-only: park on a categorical convective outlook shot with its card

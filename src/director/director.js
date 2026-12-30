@@ -12,9 +12,9 @@
 //                   SPC outlooks Days 1–3 (wide), current temps, wind &
 //                   gusts (only when it's breezy enough to be a story), GOES
 //                   satellite (IR loop/water vapor around the clock, GeoColor loop by
-//                   day), rainfall totals + river gauge flood status (NWS
-//                   river forecast centers, only when a gauge is at action
-//                   stage+ or unusually low) + drought monitor (+ WPC
+//                   day), rainfall totals + River Watch (one river's level
+//                   and forecast; every lap while one is flooding or
+//                   forecast to, otherwise now and then) + drought monitor (+ WPC
 //                   excessive rainfall when a flash-flood risk area sits
 //                   locally, + fire weather when SPC has an Elevated+ area
 //                   locally, + any NHC-numbered system's forecast track and
@@ -74,8 +74,10 @@ const MINOR_MAX_ZOOM = 9.8; // flood warnings / statements cover zones — stay 
 const MCD_MAX_ZOOM = 8.2;   // MCDs span multiple counties — keep the whole outline framed
 const REPORT_MAX_ZOOM = 11; // storm report pins: close enough to name the town
 const REPORT_BOX_M = 36_000; // fly frame around a report point (~36 km square)
-const RIVER_MAX_ZOOM = 10;   // wide enough to keep the river visible around the gauge
-const RIVER_BOX_M = 60_000;  // fly frame around the highlighted gauge (~60 km square)
+// Steady rivers aren't news: River Watch waits this long between showings
+// (about every third lap) unless one is flooding or forecast to. Wall-clock for
+// the same reason as AURORA_QUIET_MIN_GAP_MS below.
+const RIVER_QUIET_MIN_GAP_MS = 45 * 60 * 1000;
 // Reports inside an active warning polygon join the warning rotation —
 // ground truth from inside the box beats another polygon lap. Same 3 h window
 // as the map pins; shorter dwell than idle stops so warnings keep the airtime.
@@ -142,7 +144,7 @@ function dwellFor(alert, base) {
   return base;
 }
 
-export function createDirector({ map, alertsLayer, outlookLayer, popup, forecastPanel, regionBounds, precipScout, radar, reportsLayer, precipFocusLayer, reportsFeed, mcdLayer, mcdFeed, tempsLayer, windLayer, obsFeed, velocityLayer, satelliteLayer, rainfallLayer, droughtLayer, droughtFeed, eroLayer, eroFeed, firewxLayer, firewxFeed, tropicalLayer, tropicalFeed, tropicalStormLayer, tropicalStormFeed, buoycamCard, buoycamFeed, riverLayer, riverFeed, cpcLayer, cpcFeed, almanacFeed, frostFeed, uvFeed, aqiFeed, pollenLayer, pollenFeed, auroraFeed, eclipseFeed, warningsYtdFeed, warningsYtdLayer, instabilityLayer, instabilityFeed, tempField, tempGrid, nationalLayer, nationalFeed }) {
+export function createDirector({ map, alertsLayer, outlookLayer, popup, forecastPanel, regionBounds, precipScout, radar, reportsLayer, precipFocusLayer, reportsFeed, mcdLayer, mcdFeed, tempsLayer, windLayer, obsFeed, velocityLayer, satelliteLayer, rainfallLayer, droughtLayer, droughtFeed, eroLayer, eroFeed, firewxLayer, firewxFeed, tropicalLayer, tropicalFeed, tropicalStormLayer, tropicalStormFeed, buoycamCard, buoycamFeed, riverLayer, riverFeed, riverWatch, cpcLayer, cpcFeed, almanacFeed, frostFeed, uvFeed, aqiFeed, pollenLayer, pollenFeed, auroraFeed, eclipseFeed, warningsYtdFeed, warningsYtdLayer, instabilityLayer, instabilityFeed, tempField, tempGrid, nationalLayer, nationalFeed }) {
   const chipEl = document.getElementById('outlook-chip');
   const outlookCard = createOutlookCard();
   const wideBounds = regionBounds.pad(1.6); // ERO/fire weather outlook shots need the multi-state pattern
@@ -202,8 +204,10 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
 
   // What sits behind a shot that isn't about the map: the color temperature
   // field on a quiet day, otherwise the ambient Day 1 outlook. `chips` false
-  // leaves the town chips off (shots with their own). Returns whether the
-  // field is up.
+  // leaves the town chips off (shots with their own). Only for shots whose map
+  // numbers are the same reading as the colors: pollen indexes or wind speeds
+  // over temperature shading read as temperatures. Returns whether the field
+  // is up.
   function backdrop(kind = 'tempF', { chips = true } = {}) {
     const f = quiet() ? tempGrid?.now(kind) : null;
     if (!f) {
@@ -223,6 +227,7 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
   let uvIdx = 0;    // UV index city rotation — next city each idle cycle
   let aqiIdx = 0;   // air quality city rotation — next city each idle cycle
   let pollenIdx = 0; // pollen city rotation — next city each idle cycle
+  let riverLastShownAt = 0; // wall-clock time River Watch last aired
   let auroraLastShownAt = 0; // wall-clock time of the last quiet-cycle aurora showing
 
   function onAlerts({ alerts, added }) {
@@ -421,10 +426,11 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
     // the accumulation window rotates across cycles so repeats stay fresh.
     const rain = rainfallLayer?.periods() ?? [];
     if (rain.length) plan.push({ type: 'rainfall', period: rain[rainIdx++ % rain.length], dwell: busy ? 15_000 : 22_000 });
-    // River gauge flood status rides right behind totals (what fell → what
-    // the rivers are doing about it) — only when a gauge locally is at
-    // action stage or above, or unusually low.
-    if (riverFeed?.worst()) plan.push({ type: 'river', dwell: busy ? 14_000 : 20_000 });
+    // River Watch rides right behind totals (what fell → what the rivers are
+    // doing about it): every lap, and longer, while a river is flooding or
+    // forecast to; otherwise a now-and-then quiet-day page.
+    if (riverWatch?.flooding().length) plan.push({ type: 'river', dwell: busy ? 20_000 : 30_000 });
+    else if (!busy && riverWatch?.ready() && Date.now() - riverLastShownAt >= RIVER_QUIET_MIN_GAP_MS) plan.push({ type: 'river', dwell: 24_000 });
     // Excessive rainfall outlook rides behind the totals (what fell → where
     // flooding rain may fall next) — per outlook day, only when WPC has a
     // risk area over the region.
@@ -642,6 +648,7 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
     // (a live warning, a report) lands with the normal named basemap.
     precipFocusLayer?.hide();
     map.setBasemapLabelsHidden?.(false);
+    map.setRiversLit?.(false);
     if (outlookHidden) {
       outlookHidden = false;
       outlookLayer.show('day1');
@@ -794,7 +801,7 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
         popup.hide();
         alertsLayer.highlight(null);
         hideChip();
-        backdrop('tempF', { chips: false });
+        outlookLayer.show('day1'); // no temperature colors under pollen numbers
         const cities = pollenFeed?.get() ?? [];
         if (!cities.length) return advance();
         const c = cities[pollenIdx++ % cities.length];
@@ -1013,8 +1020,7 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
         if (snow.length) lines.push(`${icon('snow')} Snow: <b>${listNames(snow, 4)}</b>`);
         if (warned.length) lines.push(`${icon('ice')} Winter storm, ice or blizzard warnings: <b>${warned.slice(0, 8).join(', ')}${warned.length > 8 ? ` +${warned.length - 8} more` : ''}</b>`);
         showChip(`${icon('radar')} Where’s the Weather?<span class="sub">Dry here in the ArkLaTex — radar across the country</span>` +
-          lines.map(l => `<span class="sub">${l}</span>`).join('') +
-          `<span class="sub">${swatch('#14822a', 'Rain')} ${swatch('#f5e11e', 'Heavy')} ${swatch('#6eaafa', 'Snow')}</span>`);
+          lines.map(l => `<span class="sub">${l}</span>`).join('')); // colors: ui/radar-key.js
         chipEl?.classList.add('left'); // off Florida, onto Mexico
         fly(bounds, NATIONAL_MAX_ZOOM);
         dwellUntil = Date.now() + FLY_MS + step.dwell;
@@ -1066,7 +1072,6 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
           (b.gustMph ?? b.windMph) > (a.gustMph ?? a.windMph) ? b : a);
         const peakVal = peak.gustMph ?? peak.windMph;
         if (peakVal < 20) return advance();
-        backdrop('tempF', { chips: false });
         windLayer?.show(winds);
         const gusting = peak.gustMph != null && peak.gustMph > peak.windMph;
         showChip(gusting
@@ -1132,21 +1137,19 @@ export function createDirector({ map, alertsLayer, outlookLayer, popup, forecast
         return;
       }
       case 'river': {
+        // One river's cross-section and forecast in the panel; every main
+        // river's level on the map, with the rivers themselves lit up.
         touring = null;
         popup.hide();
         alertsLayer.highlight(null);
-        forecastPanel?.hide();
+        hideChip();
         outlookLayer.show('day1');
-        const worst = riverFeed?.worst();
-        const info = worst && riverLayer?.show(riverFeed.get(), worst.lid);
-        if (!info) return advance(); // gauge back to normal since the plan was built
-        const legend = info.legend
-          .map(m => `<span class="sw" style="background:${m.color}"></span>${m.label}`)
-          .join(' ');
-        const stageTxt = Number.isFinite(worst.stage) && worst.stage > -900
-          ? ` (${worst.stage.toFixed(1)} ${worst.unit})` : '';
-        showChip(`${worst.icon} River Levels<span class="sub">Highest gauge: <b style="color:${worst.chip}">${worst.label}</b> — ${worst.name}${stageTxt}</span><span class="sub">${legend} &nbsp;·&nbsp; one pin per gauge · NWS river forecast centers</span>`);
-        fly(L.latLng(worst.lat, worst.lon).toBounds(RIVER_BOX_M), RIVER_MAX_ZOOM);
+        const r = riverWatch?.next();
+        if (!r || !forecastPanel?.showRiver(r)) return advance();
+        riverLastShownAt = Date.now();
+        map.setRiversLit?.(true);
+        riverLayer?.show(riverWatch.all(), r.lid, riverFeed?.get() ?? []);
+        fly(regionBounds);
         dwellUntil = Date.now() + FLY_MS + step.dwell;
         return;
       }

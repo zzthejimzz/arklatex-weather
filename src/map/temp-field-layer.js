@@ -88,7 +88,8 @@ export function createTempFieldLayer(map) {
   // something else, so it has to name itself.
   const keyEl = document.createElement('div');
   keyEl.id = 'field-key';
-  document.getElementById('stage')?.append(keyEl);
+  keyEl.className = 'map-key';
+  document.getElementById('map-keys')?.prepend(keyEl);
 
   const canvas = document.createElement('canvas');
   canvas.width = W;

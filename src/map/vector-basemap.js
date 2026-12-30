@@ -362,6 +362,22 @@ export async function addVectorBasemap(map) {
   // Reachable by anything holding the map (the director toggles it per shot).
   map.setBasemapLabelsHidden = setLabelsHidden;
 
+  // Rivers and lakes lit blue for the River Watch page. Paint only, so no tile
+  // is re-parsed.
+  const RIVER_LIT = '#38bdf8';
+  const LAKE_LIT = '#1d6fa5';
+  const riverWidth = baseStyle.layers.find(l => l.id === 'waterway')?.paint['line-width'] ?? 1;
+  let riversLit = false;
+  map.setRiversLit = (on) => {
+    if (on === riversLit) return;
+    riversLit = on;
+    if (glBase.getLayer('waterway')) {
+      glBase.setPaintProperty('waterway', 'line-color', on ? RIVER_LIT : WATER);
+      glBase.setPaintProperty('waterway', 'line-width', on ? 2.6 : riverWidth);
+    }
+    if (glBase.getLayer('water')) glBase.setPaintProperty('water', 'fill-color', on ? LAKE_LIT : WATER);
+  };
+
   // A Leaflet zoom also emits movestart/moveend. Listening to both lifecycle
   // pairs hid every layer twice and ran the settle/fade property loop twice.
   map.on('movestart', hideForMove);

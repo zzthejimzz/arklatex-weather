@@ -11,7 +11,7 @@
 // non-precip clutter and switches snow to its own palette. Frames crossfade
 // instead of hard-cutting.
 import L from 'leaflet';
-import { renderRadarTile, blurRadiusForZoom, PTYPE_RAIN, PTYPE_SNOW } from './radar-render.js';
+import { renderRadarTile, blurRadiusForZoom, ECHO_CELLS, PTYPE_RAIN, PTYPE_SNOW } from './radar-render.js';
 import { track } from '../utils/health.js';
 import { fetchWithTimeout } from '../utils/net.js';
 
@@ -393,7 +393,7 @@ const SmoothRadarLayer = L.GridLayer.extend({
     const grid = await Promise.race([maskP, new Promise((r) => setTimeout(r, MASK_WAIT_MS))]);
     if (grid === undefined) this._maskMissed = true;
     if (gen !== undefined && tile._gen !== gen) return true; // superseded
-    renderRadarTile(padded, pad, tile, radius, grid ? sampleMask(grid, coords, pad, S) : null);
+    tile._echo = renderRadarTile(padded, pad, tile, radius, grid ? sampleMask(grid, coords, pad, S) : null);
     return loaded.length === slots.length; // false = a neighbor missing (seam risk)
   },
 });
@@ -619,5 +619,37 @@ export function createRadarLoop(map, { lowPower = false, maskBounds = null } = {
   // same clutter the loop hides, without a second NOAA request.
   const latestMask = () => maskFrom(region, OFFSETS.length - 1);
 
-  return { prewarm, setDim, setHidden, latestMask, warmWide };
+  // Screen area (px²) of rain and snow the newest frame has inside the map view,
+  // null while the camera moves. `settled` is false while tiles are still
+  // painting: more may be coming, so what's missing doesn't count yet.
+  function echoes() {
+    const seen = { rain: 0, snow: 0, settled: true };
+    if (hidden) return seen;
+    const layer = frames[frames.length - 1];
+    if (moving) return null;
+    seen.settled = !layer.isLoading();
+    const z = layer._tileZoom;
+    if (z === undefined) return seen;
+    const scale = map.getZoomScale(map.getZoom(), z);
+    const view = map.getPixelBounds();
+    const x0 = view.min.x / scale, x1 = view.max.x / scale;
+    const y0 = view.min.y / scale, y1 = view.max.y / scale;
+    const cell = TILE_SIZE / ECHO_CELLS;
+    const pxArea = (scale / outputScale) ** 2;
+    for (const { el, coords, current } of Object.values(layer._tiles)) {
+      if (!current || !el._echo) continue;
+      for (let i = 0; i < ECHO_CELLS ** 2; i++) {
+        const rain = el._echo.rain[i], snow = el._echo.snow[i];
+        if (!rain && !snow) continue;
+        const cx = coords.x * TILE_SIZE + ((i % ECHO_CELLS) + 0.5) * cell;
+        const cy = coords.y * TILE_SIZE + (Math.floor(i / ECHO_CELLS) + 0.5) * cell;
+        if (cx < x0 || cx > x1 || cy < y0 || cy > y1) continue;
+        seen.rain += rain * pxArea;
+        seen.snow += snow * pxArea;
+      }
+    }
+    return seen;
+  }
+
+  return { prewarm, setDim, setHidden, latestMask, warmWide, echoes };
 }

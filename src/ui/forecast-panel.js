@@ -9,6 +9,7 @@ import { sunInfo } from '../utils/sun.js';
 import { LOCAL_THRESHOLD } from '../data/aurora.js';
 import { ytdStyle, ytdRange } from '../map/warnings-ytd-layer.js';
 import { icon } from './icons.js';
+import { riverPage } from './river-page.js';
 import { regionOutlook, fmtAmount } from '../data/forecast.js';
 
 // Sun & Daylight anchor: Shreveport-ish center of the CWA. Sunrise/sunset vary
@@ -801,6 +802,17 @@ export function createForecastPanel({ root, map, forecasts }) {
     return true;
   }
 
+  // River Watch page — one river's cross-section and forecast (river-page.js).
+  function showRiver(r) {
+    if (!r?.obs.length) return false;
+    root.innerHTML = riverPage(r);
+    stage.classList.add('forecast-open');
+    root.classList.add('open');
+    map.invalidateSize({ animate: false });
+    open = true;
+    return true;
+  }
+
   function hide() {
     if (!open) return;
     open = false;
@@ -809,5 +821,5 @@ export function createForecastPanel({ root, map, forecasts }) {
     map.invalidateSize({ animate: false });
   }
 
-  return { show, showCity, showAlmanac, showFrost, showUv, showAqi, showPollen, showAurora, showHeat, showFreeze, showWarningsYtd, showMoon, showSun, showEclipse, hide, ready };
+  return { show, showCity, showAlmanac, showFrost, showUv, showAqi, showPollen, showAurora, showHeat, showFreeze, showWarningsYtd, showMoon, showSun, showEclipse, showRiver, hide, ready };
 }

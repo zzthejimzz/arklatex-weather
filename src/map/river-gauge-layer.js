@@ -1,7 +1,7 @@
-// NWS/NOAA river gauge flood status: colored pins at stream gauges running
-// action stage or above, or unusually low. Lives in overlayPane like the
-// other quiet-day water stories (drought, ERO) — these are point readings,
-// not fills, so they sit fine over the ambient outlook without hiding it.
+// River Watch map mode: a chip per main river gauge (data/river-watch.js) with
+// its level and a rising/falling arrow, plus a colored pin at any other gauge
+// running action stage or higher. Shares the temps pane + chip styling; city
+// labels hide while it airs because the chips carry their own names.
 import L from 'leaflet';
 import { icon } from '../ui/icons.js';
 
@@ -21,38 +21,63 @@ export const RIVER_META = {
   major:         { order: 4, label: 'Major Flooding',  icon: icon('river-major'),    color: '#c724ff', chip: '#e29bff' },
 };
 
+const ARROWS = {
+  up: '<path d="M12 4 20 15H4Z" fill="currentColor"/>',
+  down: '<path d="M12 20 4 9h16Z" fill="currentColor"/>',
+  flat: '<path d="M4 10h16v4H4Z" fill="currentColor"/>',
+};
+export const riverArrow = dir => (ARROWS[dir]
+  ? `<svg class="rv-arrow ${dir}" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">${ARROWS[dir]}</svg>` : '');
+
 export function createRiverGaugeLayer(map) {
   const group = L.layerGroup().addTo(map);
+  let visible = false;
 
-  // `highlightLid` marks the station driving the shot (the one named in the
-  // chip text) with a pulsing-ring pin, same treatment as a visited LSR pin.
-  function show(gauges, highlightLid = null) {
-    hide();
-    if (!gauges.length) return null;
+  function setLabelPanes(display) {
+    for (const pane of ['cities', 'labels']) {
+      const el = map.getPane(pane);
+      if (el) el.style.display = display;
+    }
+  }
+
+  // `rivers` are river-watch views, `featuredLid` the one in the panel, and
+  // `gauges` the list feed's action-stage-and-up stations.
+  function show(rivers, featuredLid = null, gauges = []) {
+    group.clearLayers();
+    const add = (g, opts, zIndexOffset = 0) => group.addLayer(L.marker([g.lat, g.lon], {
+      icon: L.divIcon(opts), pane: 'temps', interactive: false, keyboard: false, zIndexOffset,
+    }));
     for (const g of gauges) {
       const meta = RIVER_META[g.category];
-      if (!meta) continue;
-      const cls = g.lid === highlightLid ? 'river-pin highlighted' : 'river-pin';
-      const icon = L.divIcon({
+      if (!meta || rivers.some(r => r.lid === g.lid)) continue;
+      add(g, {
         className: 'river-marker',
-        html: `<div class="${cls}" style="--river-color:${meta.color}">${meta.icon}</div>`,
+        html: `<div class="river-pin" style="--river-color:${meta.color}">${meta.icon}</div>`,
         iconSize: [30, 30],
         iconAnchor: [15, 15],
       });
-      group.addLayer(L.marker([g.lat, g.lon], {
-        icon,
-        pane: 'reports',
-        interactive: false,
-        keyboard: false,
-      }));
     }
-    const present = [...new Set(gauges.map(g => g.category))]
-      .sort((a, b) => RIVER_META[a].order - RIVER_META[b].order);
-    return { legend: present.map(c => RIVER_META[c]) };
+    for (const r of rivers) {
+      add(r, {
+        className: 'temp-anchor',
+        html: `
+          <div class="temp-chip river-chip${r.lid === featuredLid ? ' featured' : ''}">
+            <b style="color:${r.meta?.chip ?? '#7dd3fc'}">${r.now.toFixed(1).replace('-', '−')}<small>ft</small>${riverArrow(r.dir)}</b>
+            <span>${r.river}</span>
+            <span class="rc-place">${r.place}</span>
+          </div>`,
+        iconSize: [0, 0],
+      }, r.lid === featuredLid ? 1000 : 500);
+    }
+    setLabelPanes('none');
+    visible = true;
   }
 
   function hide() {
+    if (!visible) return;
+    visible = false;
     group.clearLayers();
+    setLabelPanes('');
   }
 
   return { show, hide };
