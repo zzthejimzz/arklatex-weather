@@ -9,8 +9,8 @@ import { geometriesIntersect, geometryBounds } from '../utils/geometry.js';
 import { fetchWithTimeout } from '../utils/net.js';
 import { track } from '../utils/health.js';
 
-const MCD_URL = 'https://mesonet.agron.iastate.edu/api/1/nws/spc_mcd.geojson';
-const TEXT_URL = id => `https://mesonet.agron.iastate.edu/api/1/nwstext/${encodeURIComponent(id)}`;
+const MCD_URL = 'https://iem.weather.im/api/1/nws/spc_mcd.geojson';
+const TEXT_URL = id => `https://iem.weather.im/api/1/nwstext/${encodeURIComponent(id)}`;
 const POLL_MS = 5 * 60 * 1000;
 const TICK_MS = 2_000;
 const TOUR_MAX = 2; // rarely more than a couple over the region; cap the idle plan

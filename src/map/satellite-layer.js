@@ -11,7 +11,7 @@ import { safeTmsLayer } from './tms-tile.js';
 import { sunTimes, sunElevation } from '../utils/sun.js';
 import { fetchWithTimeout } from '../utils/net.js';
 
-const BASE = 'https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0';
+const BASE = 'https://iem.weather.im/cache/tile.py/1.0.0';
 // NASA GIBS GOES-East imagery: full-hemisphere (frames a Gulf storm anywhere
 // it forms, where IEM's fixed CONUS sector can cut it off), WMTS {z}/{y}/{x}
 // order, CORS-open. The time slot takes `default` (latest frame) or an ISO
@@ -246,7 +246,7 @@ export function createSatelliteLayer(map, geo) {
     const tpl = channel.gibs
       ? gibsUrl(channel.gibs, channel.level, 'default')
       : `${BASE}/${channel.tiles}/{z}/{x}/{y}.png?_ts=${Date.now()}`;
-    const l = { frames: [makeLayer(tpl, channel, { updateWhenIdle: false }).addTo(map)], idx: 0, timer: null };
+    const l = { frames: [makeLayer(tpl, channel, { updateWhenIdle: false }).addTo(map)], idx: 0, timer: null, channel };
     loop = l;
     if (channel.gibs) buildLoop(channel, l);
 
@@ -271,5 +271,9 @@ export function createSatelliteLayer(map, geo) {
     loop = null;
   }
 
-  return { show, hide, channels, airable };
+  // Infrared and water vapor color the clouds themselves, in the same greens
+  // and blues as radar: a rain key beside them would mislabel cloud tops.
+  const falseColor = () => !!loop && !['geocolor', 'vis'].includes(loop.channel.key);
+
+  return { show, hide, channels, airable, falseColor };
 }

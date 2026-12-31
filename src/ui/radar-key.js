@@ -17,7 +17,8 @@ const BARS = {
   snow: bar('Snow', SNOW_KEY, ['Light', 'Moderate', 'Heavy']),
 };
 
-export function createRadarKey(radar) {
+// `mute()` true keeps the key down whatever the radar shows.
+export function createRadarKey(radar, { mute = () => false } = {}) {
   const el = document.createElement('div');
   el.id = 'radar-key';
   el.className = 'map-key';
@@ -26,7 +27,7 @@ export function createRadarKey(radar) {
   let shown = '';
 
   setInterval(() => {
-    const seen = radar.echoes();
+    const seen = mute() ? { rain: 0, snow: 0, settled: true } : radar.echoes();
     if (!seen) return; // camera moving: leave it be
     for (const k of ['rain', 'snow']) {
       if (seen[k] >= SHOW_PX) on[k] = true;

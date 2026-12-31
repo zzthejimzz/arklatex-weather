@@ -118,7 +118,6 @@ async function boot() {
     lowPower: vpsMode,
     maskBounds: L.latLngBounds(boundsToLeaflet(geo.bbox)).pad(1.6),
   });
-  createRadarKey(radar);
   if (import.meta.env.DEV) window.__radar = radar; // verification hook
   const velocityLayer = createVelocityLayer(map);
   const mcdLayer = createMcdLayer(map);
@@ -142,6 +141,7 @@ async function boot() {
   // Quiet-day map modes: GOES satellite imagery, MRMS rainfall totals
   // (self-scanning), and the weekly U.S. Drought Monitor picture.
   const satelliteLayer = createSatelliteLayer(map, geo);
+  createRadarKey(radar, { mute: satelliteLayer.falseColor });
   if (import.meta.env.DEV) window.__sat = satelliteLayer; // verification hook
   const rainfallLayer = createRainfallLayer(map, geo);
   const droughtSource = createDroughtSource(geo);

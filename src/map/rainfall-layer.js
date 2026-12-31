@@ -12,7 +12,7 @@ import { PRECIP_LUT } from './precip-lut.js';
 import { pointInGeometry } from '../utils/geometry.js';
 import { nearestPlaceLabel } from './cities.js';
 
-const BASE = 'https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0';
+const BASE = 'https://iem.weather.im/cache/tile.py/1.0.0';
 export const PERIODS = [
   { key: 'p24h', tiles: 'q2-p24h-900913', label: '24-Hour Rainfall', sub: 'past 24 hours' },
   { key: 'p48h', tiles: 'q2-p48h-900913', label: '48-Hour Rainfall', sub: 'past 48 hours' },

@@ -15,7 +15,7 @@ import { renderRadarTile, blurRadiusForZoom, ECHO_CELLS, PTYPE_RAIN, PTYPE_SNOW 
 import { track } from '../utils/health.js';
 import { fetchWithTimeout } from '../utils/net.js';
 
-const BASE = 'https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913';
+const BASE = 'https://iem.weather.im/cache/tile.py/1.0.0/nexrad-n0q-900913';
 const OFFSETS = ['-m30m', '-m25m', '-m20m', '-m15m', '-m10m', '-m05m', '']; // oldest → newest
 const FRAME_MS = 650;
 const HOLD_NEWEST_MS = 2200;
@@ -37,7 +37,7 @@ const TILE_SIZE = 256;
 const MASK_WMS = 'https://opengeo.ncep.noaa.gov/geoserver/conus/conus_pcpn_typ/ows';
 const MASK_PX = 2048; // long side; ~0.8 km/px over the wide region ≈ MRMS's 1 km grid
 const MASK_SNOW_RGB = (200 << 16) | (200 << 8) | 200; // legend "S"; every other color is rain or hail
-const N0Q_META = 'https://mesonet.agron.iastate.edu/data/gis/images/4326/USCOMP/n0q_0.json';
+const N0Q_META = 'https://iem.weather.im/data/gis/images/4326/USCOMP/n0q_0.json';
 const MERC = 20037508.342789244;
 const WIDE_MASK_BOUNDS = L.latLngBounds([[22, -128], [51.5, -64]]);
 const WIDE_MAX_Z = 5; // tile zoom of the national shot

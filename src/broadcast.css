@@ -768,7 +768,9 @@ path.warn-flash { animation: warnFlash 0.8s ease-in-out infinite; }
 }
 .map-key em + b { margin-top: 9px; }
 
-/* National radar shot (map/national-layer.js) */
+/* National radar shot (map/national-layer.js). The keys move to the open
+   Atlantic: top-left is Washington state, which gets a tag of its own. */
+#map-keys.national { left: auto; right: 24px; top: auto; bottom: calc(var(--ticker-h) + 40px); }
 .natl-tag, .natl-home {
   transform: translate(-50%, -50%);
   display: flex; align-items: center; gap: 6px;

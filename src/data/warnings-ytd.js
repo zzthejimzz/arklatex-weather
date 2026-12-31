@@ -16,7 +16,7 @@
 import { fetchWithTimeout } from '../utils/net.js';
 import { styleForEvent } from '../utils/alert-style.js';
 
-const ENDPOINT = 'https://mesonet.agron.iastate.edu/json/vtec_events_bywfo.py';
+const ENDPOINT = 'https://iem.weather.im/json/vtec_events_bywfo.py';
 const WFO = 'SHV';
 const REFRESH_MS = 3 * 60 * 60 * 1000; // a yearly tally barely moves hour to hour
 const RETRY_MS = 30 * 60 * 1000;

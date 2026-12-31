@@ -27,6 +27,7 @@ export function createNationalLayer(map, center) {
   function show({ rain, snow }, zoom) {
     hide();
     on = true;
+    document.getElementById('map-keys')?.classList.add('national');
     setLabelPanes('none');
     mark(center.lat, center.lng, '<div class="natl-home"><i></i>ArkLaTex</div>');
     const placed = [map.project(center, zoom)];
@@ -54,6 +55,7 @@ export function createNationalLayer(map, center) {
   function hide() {
     if (!on) return;
     on = false;
+    document.getElementById('map-keys')?.classList.remove('national');
     group.remove();
     group.clearLayers();
     setLabelPanes('');

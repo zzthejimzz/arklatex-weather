@@ -11,7 +11,7 @@ import { pointInGeometry } from '../utils/geometry.js';
 import { nearestPlace } from '../map/cities.js';
 import { ptypeNear } from '../map/radar-loop.js';
 
-export const RADAR_TILES = 'https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913';
+export const RADAR_TILES = 'https://iem.weather.im/cache/tile.py/1.0.0/nexrad-n0q-900913';
 const ZOOM = 7;
 const CELL_DEG = 0.2;
 const MIN_CLUSTER_WEIGHT = 60; // ignore drizzle/speckle-only areas

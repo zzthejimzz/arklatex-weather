@@ -10,7 +10,7 @@ import { fetchWithTimeout } from '../utils/net.js';
 import { track } from '../utils/health.js';
 import { icon } from '../ui/icons.js';
 
-const LSR_URL = 'https://mesonet.agron.iastate.edu/geojson/lsr.geojson?hours=3&states=AR,LA,TX,OK';
+const LSR_URL = 'https://iem.weather.im/geojson/lsr.geojson?hours=3&states=AR,LA,TX,OK';
 const POLL_MS = 2 * 60 * 1000;
 // If a pin is on the map (3 h feed window) it's eligible for a camera visit —
 // the card shows its age, so staleness is transparent on air. Priority 50

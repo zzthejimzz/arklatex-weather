@@ -37,7 +37,7 @@ const NATIVE_ZOOM = 10; // ~0.5 km/px raster is fully resolved by z10; higher zo
 const OPACITY = 1;
 
 const tileUrl = (site, stamp) =>
-  `https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/ridge::${site.iemId}-${PRODUCT}-${stamp}/{z}/{x}/{y}.png`;
+  `https://iem.weather.im/cache/tile.py/1.0.0/ridge::${site.iemId}-${PRODUCT}-${stamp}/{z}/{x}/{y}.png`;
 
 function archiveStamp(ts) {
   return ts.replace(/\D/g, '').slice(0, 12);
@@ -53,7 +53,7 @@ async function recentScans(site, signal) {
     start: start.toISOString(),
     end: end.toISOString(),
   });
-  const res = await fetch(`https://mesonet.agron.iastate.edu/json/radar.py?${params}`, { signal });
+  const res = await fetch(`https://iem.weather.im/json/radar.py?${params}`, { signal });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const data = await res.json();
   const stamps = [...new Set((data.scans ?? []).map(scan => archiveStamp(scan.ts)).filter(Boolean))];
