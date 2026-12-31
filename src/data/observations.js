@@ -31,12 +31,16 @@ export const STATIONS = [
   ['KHHW', 'Hugo',         34.035, -95.542],
 ];
 
+// Stand-in stations for when the primary is stale, erroring or missing its
+// temp. KDTN is Shreveport Downtown, a few miles from KSHV.
+const BACKUPS = { KSHV: 'KDTN' };
+
 const POLL_MS = 10 * 60 * 1000;
 const MAX_AGE_MS = 90 * 60 * 1000; // AWOS sites go quiet; don't air a 3 h temp
 
 const cToF = c => Math.round((c * 9) / 5 + 32);
 
-async function fetchStation([id, city, lat, lon]) {
+async function fetchObs(id, [primaryId, city, lat, lon]) {
   const res = await fetchWithTimeout(
     `https://api.weather.gov/stations/${id}/observations/latest`,
     { headers: { Accept: 'application/geo+json' } },
@@ -56,12 +60,21 @@ async function fetchStation([id, city, lat, lon]) {
   // Meteorological wind direction — degrees the wind blows *from* (null when calm).
   const windDir = p.windDirection?.value ?? null;
   return {
-    id, city, lat, lon, tempF, windMph, gustMph, windDir,
+    id: primaryId, // consumers match on the STATIONS id, even for a backup's obs
+    city, lat, lon, tempF, windMph, gustMph, windDir,
     feelsF: feelsLikeF(tempF, rh, windMph),
     dewF: dewPointF(t, rh), // from raw °C for accuracy, not the rounded tempF
     desc: p.textDescription ?? '',
     at: p.timestamp,
   };
+}
+
+async function fetchStation(station) {
+  const [id] = station;
+  const backup = BACKUPS[id];
+  if (!backup) return fetchObs(id, station);
+  const primary = await fetchObs(id, station).catch(() => null);
+  return primary?.tempF != null ? primary : fetchObs(backup, station);
 }
 
 export function createObservationsSource() {
