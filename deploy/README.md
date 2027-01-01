@@ -60,6 +60,10 @@ curl -s 'localhost:8080/proxy.php?url=https%3A%2F%2Fwww.spc.noaa.gov%2Fproducts%
 ffmpeg -f x11grab -video_size 1920x1080 -i :99 -frames:v 1 /tmp/frame.png
 ```
 
+`deploy/page-watch.sh` runs inside the stream service and restarts it about 15 s
+after the page's renderer process dies (blank screen on air). It starts judging
+2 minutes after launch; `journalctl -u arklatex-stream | grep page-watch` shows it.
+
 The watchdog can be dry-run any time: `bash /opt/arklatex/deploy/watchdog.sh`
 (twice in a row on a healthy stream must NOT restart anything — the clock
 ticks, so hashes differ).

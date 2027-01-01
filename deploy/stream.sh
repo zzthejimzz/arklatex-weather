@@ -144,6 +144,11 @@ mpv --no-video --no-terminal --really-quiet \
   -c:a aac -b:a 128k -ar 44100 -ac 2 \
   -f flv "$RTMP" &
 
-# If Xvfb, Chromium, or ffmpeg exits, take the whole unit down with it.
+# The page's renderer can die while Chromium itself stays up (blank screen on
+# air); this exits when that happens.
+bash "$SCRIPT_DIR/page-watch.sh" &
+
+# If Xvfb, Chromium, ffmpeg, or the page renderer goes, take the whole unit
+# down with it.
 wait -n
 exit 1
